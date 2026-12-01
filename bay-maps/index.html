@@ -1734,11 +1734,26 @@ function stats(){
 const ftl=a=>a==='ground'?'On ground':a==null?'–':(a>=18000?'FL'+String(Math.round(a/100)).padStart(3,'0')+' · ':'')+fmtN(a)+' ft';
 const vrl=v=>v==null?'–':Math.abs(v)<100?'Level':(v>0?'▲ ':'▼ ')+fmtN(Math.abs(v))+' ft/min';
 const status=r=>{ const d=nmTo(r.la,r.lo).toFixed(1); return r.cls==='arr'?`Arriving · ${d} nm from SFO`:r.cls==='dep'?`Departing · ${d} nm from SFO`:r.cls==='gnd'?'On the ground':`${d} nm from SFO`; };
+/* origin / destination of the flight number, from adsbdb.com (looked up on first hover; the route is the airline's usual one for that flight number) */
+const routes=new Map();
+function routeOf(r){
+  const c=r.call; if(!c||!/^[A-Z0-9]{3,8}$/.test(c)) return null;
+  if(routes.has(c)) return routes.get(c)||null;
+  routes.set(c,null);
+  fetch('https://api.adsbdb.com/v0/callsign/'+encodeURIComponent(c)).then(x=>x.ok?x.json():null).then(j=>{ const f=j&&j.response&&j.response.flightroute; routes.set(c,f&&f.origin?{o:f.origin,d:f.destination}:false); }).catch(()=>routes.set(c,false));
+  return null;
+}
+const apl=a=>a?escA((a.iata_code||a.icao_code||'')+(a.municipality?' \u00b7 '+a.municipality:'')):'';
+const atSFO=a=>!!a&&a.iata_code==='SFO';
+const groundFits=(r,x)=>{ const ap=APTS.find(a=>a.big&&Math.hypot((r.la-a.lat)*60,(r.lo-a.lon)*60*CL)<4); return !ap||[x.o,x.d].some(a=>a&&a.iata_code===ap.id); };   // parked or taxiing at SFO, OAK or SJC: the route must include that airport
+const routeFits=(r,x)=>r.cls==='arr'?atSFO(x.d):r.cls==='dep'?atSFO(x.o):r.cls==='gnd'?groundFits(r,x):true;   // a flight number's usual route can be out of date: hide it when it contradicts what the aircraft is doing at SFO
+const routeRows=(r,fn)=>{ const x=routeOf(r); return x&&routeFits(r,x)?fn('From',apl(x.o))+(x.d?fn('To',apl(x.d)):''):''; };
 const SQ={'7500':'Hijack','7600':'Radio failure','7700':'Emergency'};
 function tipHtml(r){
   const c=CLS[r.cls];
   return `<div class="t"><span class="sw" style="background:${c.color}"></span>${escA(r.call||r.reg||r.h.toUpperCase())}</div>`+
     (r.desc||r.type?`<div class="r"><span>Aircraft</span><b>${escA(r.type||'')}</b></div>`:'')+
+    routeRows(r,(a,b)=>`<div class="r"><span>${a}</span><b>${b}</b></div>`)+
     `<div class="r"><span>Altitude</span><b>${escA(ftl(r.alt))}</b></div>`+
     `<div class="r"><span>Speed</span><b>${r.gs==null?'–':Math.round(r.gs)+' kt'}</b></div>`+
     `<div class="r"><span>Heading</span><b>${r.trk==null?'–':Math.round(r.trk)+'°'}</b></div>`+
@@ -1771,7 +1786,7 @@ function renderCard(){
   card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>${escA(r.call||r.reg||r.h.toUpperCase())}</h2>`+
     `<p class="sub addr-row">${escA(r.desc||r.type||'Unknown aircraft')}${r.reg?' · '+escA(r.reg):''}</p>`+
     (em?`<div class="rec" style="color:#c0392b;font-size:14px">${escA(SQ[r.sq]||('Emergency: '+r.em))}</div>`:'')+
-    row('Status',escA(status(r)))+row('Altitude',escA(ftl(r.alt)))+row('Ground speed',r.gs==null?'–':Math.round(r.gs)+' kt')+row('Heading',r.trk==null?'–':Math.round(r.trk)+'°')+row('Vertical rate',vrl(r.vr))+row('Squawk',escA(r.sq||'–'))+
+    routeRows(r,row)+row('Status',escA(status(r)))+row('Altitude',escA(ftl(r.alt)))+row('Ground speed',r.gs==null?'–':Math.round(r.gs)+' kt')+row('Heading',r.trk==null?'–':Math.round(r.trk)+'°')+row('Vertical rate',vrl(r.vr))+row('Squawk',escA(r.sq||'–'))+
     (r.call?`<p class="sub note"><a class="addr" href="https://www.flightaware.com/live/flight/${encodeURIComponent(r.call)}" target="_blank" rel="noopener">Flight details on FlightAware</a></p>`:'');
   card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
   card.hidden=false;
