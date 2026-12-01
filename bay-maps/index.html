@@ -44,7 +44,7 @@
   .chip.dim{opacity:.45}
   /* BART line chips: compact so all six fit on one row; route names move to the tooltip */
   #chips{gap:6px}
-  #chips .chip{padding:5px 10px 5px 6px;font-size:12px;gap:6px}
+  #chips .chip{flex:1 1 auto;justify-content:center;padding:5px 10px 5px 6px;font-size:12px;gap:6px}   /* the six chips share the full width of the map */
   #chips .chip i{width:14px;height:14px}
   #chips .chip span small{display:none}
   @media (max-width:460px){   /* phones: colour dot + count; the pressed chip shows its name */
