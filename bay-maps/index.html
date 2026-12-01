@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bay Maps</title>
-<meta name="description" content="Live maps of BART, Caltrain and Amtrak trains in the Bay Area.">
+<meta name="description" content="Live maps of BART, Caltrain and Amtrak trains and SFO air traffic in the Bay Area.">
 <style>
   :root{
     --water:#cfe5f0; --land:#fbfaf6; --ink:#16212b; --muted:#5d6b77; --panel:#ffffff; --hair:#dfe5e9;
-    --bart:#0a6ebd; --bart-dark:#07416e; --ct:#b5121b; --am:#14405f; --hc:var(--bart);
+    --bart:#0a6ebd; --bart-dark:#07416e; --ct:#b5121b; --am:#14405f; --sf:#1c3557; --hc:var(--bart);
     --yellow:#ffd400; --red:#e8262c; --orange:#f58a1f; --green:#3fae49; --blue:#00a5e5; --grey:#8d9aa4;
     font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;
   }
   body[data-tab=caltrain]{--hc:var(--ct)}
   body[data-tab=amtrak]{--hc:var(--am)}
+  body[data-tab=sfo]{--hc:var(--sf)}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;height:100dvh;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;background:var(--water);color:var(--ink);overflow:hidden}
   /* wide screens: keep the app in a portrait-tablet column instead of stretching it */
@@ -22,11 +23,11 @@
   #bg{position:fixed;inset:0;z-index:-1;background:#0f161c center/cover no-repeat;opacity:0;transition:opacity 1.2s ease}
   #bg.on{opacity:1}
   #bg::after{content:"";position:absolute;inset:0;background:rgba(8,14,20,.38)}
-  #bgcredit{position:fixed;right:12px;bottom:8px;z-index:-1;max-width:calc((100vw - 820px)/2 - 20px);font:11.5px/1.35 "Helvetica Neue",Helvetica,Arial,sans-serif;color:rgba(255,255,255,.78);text-decoration:none;text-align:right;text-shadow:0 1px 3px rgba(0,0,0,.7);opacity:0;transition:opacity 1.2s ease}
+  #bgcredit{position:fixed;right:12px;bottom:8px;z-index:0;max-width:calc((100vw - 820px)/2 - 20px);font:11.5px/1.35 "Helvetica Neue",Helvetica,Arial,sans-serif;color:rgba(255,255,255,.78);text-decoration:none;text-align:right;text-shadow:0 1px 3px rgba(0,0,0,.7);opacity:0;transition:opacity 1.2s ease}
   #bgcredit.on{opacity:1}
   #bgcredit:hover{color:#fff;text-decoration:underline}
   body{position:relative;max-width:820px;margin:0 auto;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 0 60px rgba(0,0,0,.5)}
-  header{position:absolute;inset:0 0 auto 0;height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:var(--hc);color:#fff;display:flex;align-items:center;gap:14px;padding:0 16px;z-index:5;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  header{position:absolute;inset:0 0 auto 0;height:calc(52px + env(safe-area-inset-top));background:var(--hc);color:#fff;display:flex;align-items:center;gap:14px;padding:env(safe-area-inset-top) 16px 0;z-index:5;box-shadow:0 1px 0 rgba(0,0,0,.2)}
   .logo{font-weight:800;font-size:20px;letter-spacing:.04em;border:2.5px solid #fff;border-radius:6px;padding:1px 7px 0;line-height:1.15}
   header h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
   .spacer{flex:1}
@@ -35,8 +36,8 @@
   .dot{width:9px;height:9px;border-radius:50%;background:#7CFC9A;box-shadow:0 0 0 0 rgba(124,252,154,.7);animation:pulse 2s infinite}
   .dot.off{background:#ffb4a8;animation:none}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(124,252,154,.7)}70%{box-shadow:0 0 0 8px rgba(124,252,154,0)}100%{box-shadow:0 0 0 0 rgba(124,252,154,0)}}
-  #chips,#cchips,#achips{position:absolute;top:calc(52px + env(safe-area-inset-top));left:0;right:0;z-index:4;display:flex;gap:8px;padding:10px 16px;overflow-x:auto;scrollbar-width:none}
-  #chips::-webkit-scrollbar,#cchips::-webkit-scrollbar,#achips::-webkit-scrollbar{display:none}
+  #chips,#cchips,#achips,#schips{position:absolute;top:calc(52px + env(safe-area-inset-top));left:0;right:0;z-index:4;display:flex;gap:8px;padding:10px 16px;overflow-x:auto;scrollbar-width:none}
+  #chips::-webkit-scrollbar,#cchips::-webkit-scrollbar,#achips::-webkit-scrollbar,#schips::-webkit-scrollbar{display:none}
   .chip{flex:none;display:flex;align-items:center;gap:8px;background:var(--panel);border:1.5px solid var(--hair);border-radius:999px;padding:6px 12px 6px 8px;font:inherit;font-size:12.5px;color:var(--ink);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .chip i{width:16px;height:16px;border-radius:50%;display:block;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
   .chip small{color:var(--muted);font-size:11.5px}
@@ -46,16 +47,20 @@
   #chips{gap:6px}
   #chips .chip{flex:1 1 auto;justify-content:center;padding:5px 10px 5px 6px;font-size:12px;gap:6px}   /* the six chips share the full width of the map */
   #chips .chip i{width:14px;height:14px}
-  #cchips .chip,#achips .chip{flex:1 1 auto;justify-content:center}   /* Caltrain and Amtrak chips share the full width of the map */
+  #cchips .chip,#achips .chip,#schips .chip{flex:1 1 auto;justify-content:center}   /* Caltrain and Amtrak chips share the full width of the map */
   #chips .chip span small{display:none}
   @media (max-width:460px){   /* phones: colour dot + count; the pressed chip shows its name */
     #chips{gap:5px;padding-left:10px;padding-right:10px}
     #chips .chip{padding:5px 7px 5px 5px;gap:5px}
     #chips .chip span b{display:none}
     #chips .chip[aria-pressed="true"] span b{display:inline}
+    #schips{gap:5px;padding-left:10px;padding-right:10px}
+    #schips .chip{padding:5px 7px 5px 5px;gap:5px}
+    #schips .chip span b{display:none}
+    #schips .chip[aria-pressed="true"] span b{display:inline}
   }
-  #map,#cmap,#amap{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
-  #map.drag,#cmap.drag,#amap.drag{cursor:grabbing}
+  #map,#cmap,#amap,#smap{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+  #map.drag,#cmap.drag,#amap.drag,#smap.drag{cursor:grabbing}
   text{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;pointer-events:none}
   .lbl{font-size:calc(var(--fs,11.5)*1px);font-weight:500;fill:#16212b;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:calc(var(--fs,11.5)*.28px);stroke-linejoin:round}
   svg.lod .lbl:not(.term):not(.xfer){display:none}
@@ -105,16 +110,16 @@
   .join input{flex:1;min-width:0;font:inherit;font-size:14px;padding:9px 8px;border-radius:8px;border:1.5px solid var(--hair);background:var(--panel);color:var(--ink)}
   .join button{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:1.5px solid var(--bart);background:var(--bart);color:#fff;cursor:pointer;min-height:38px}
   .seg .clr{border-color:transparent;color:var(--muted);background:transparent;text-decoration:underline}
-  #zoom,#czoom,#azoom{position:absolute;left:14px;bottom:14px;z-index:5;display:flex;flex-direction:column;gap:6px}
-  #zoom button,#czoom button,#azoom button{width:38px;height:38px;border-radius:9px;border:0;background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:20px;color:var(--ink);cursor:pointer}
+  #zoom,#czoom,#azoom,#szoom{position:absolute;left:14px;bottom:14px;z-index:5;display:flex;flex-direction:column;gap:6px}
+  #zoom button,#czoom button,#azoom button,#szoom button{width:38px;height:38px;border-radius:9px;border:0;background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:20px;color:var(--ink);cursor:pointer}
   #banner{position:absolute;left:50%;top:112px;transform:translateX(-50%);z-index:5;background:#fff3cd;color:#664d03;border-radius:8px;padding:8px 14px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;text-align:center}
   /* tabs */
   #tabs{display:flex;gap:3px;background:rgba(0,0,0,.2);border-radius:11px;padding:3px;flex:none}
   #tabs button{font:inherit;font-weight:700;font-size:14px;letter-spacing:.03em;color:#fff;background:transparent;border:0;border-radius:8px;padding:0 13px;min-height:34px;cursor:pointer}
   #tabs button[aria-selected="true"]{background:#fff;color:var(--hc)}
   #tabs button:focus-visible{outline:2px solid #fff;outline-offset:1px}
-  body:not([data-tab=bart]) .b-only,body:not([data-tab=caltrain]) .c-only,body:not([data-tab=amtrak]) .a-only{display:none}
-  body:not([data-tab=bart]) :is(#map,#chips,#zoom),body:not([data-tab=caltrain]) :is(#cmap,#cchips,#czoom),body:not([data-tab=amtrak]) :is(#amap,#achips,#azoom){display:none}
+  body:not([data-tab=bart]) .b-only,body:not([data-tab=caltrain]) .c-only,body:not([data-tab=amtrak]) .a-only,body:not([data-tab=sfo]) .s-only{display:none}
+  body:not([data-tab=bart]) :is(#map,#chips,#zoom),body:not([data-tab=caltrain]) :is(#cmap,#cchips,#czoom),body:not([data-tab=amtrak]) :is(#amap,#achips,#azoom),body:not([data-tab=sfo]) :is(#smap,#schips,#szoom){display:none}
   .clbl{font-size:calc(var(--cfs,11.5)*1px);font-weight:500;fill:#16212b;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:calc(var(--cfs,11.5)*.28px);stroke-linejoin:round}
   .clbl.term{font-size:calc(var(--cfs,11.5)*1.17px);font-weight:800;text-transform:uppercase;letter-spacing:.02em}
   .clbl.major{font-weight:700}
@@ -130,15 +135,27 @@
     header{height:calc(46px + env(safe-area-inset-top));gap:10px;padding-left:12px;padding-right:12px}
     header h1,.stat .lbl-txt{display:none}
     #tabs button{font-size:13px;padding:0 10px;min-height:32px}
-    #chips,#cchips,#achips{top:calc(46px + env(safe-area-inset-top));padding:8px 12px;gap:6px}
+    #chips,#cchips,#achips,#schips{top:calc(46px + env(safe-area-inset-top));padding:8px 12px;gap:6px}
     .chip{padding:7px 11px 7px 7px;font-size:13px}
     .chip span small{display:none}
     #card{left:10px;right:10px;width:auto;bottom:calc(10px + env(safe-area-inset-bottom));max-height:46vh}
-    #zoom,#czoom,#azoom{bottom:calc(14px + env(safe-area-inset-bottom))}
-    #zoom button,#czoom button,#azoom button{width:44px;height:44px}
+    #zoom,#czoom,#azoom,#szoom{bottom:calc(14px + env(safe-area-inset-bottom))}
+    #zoom button,#czoom button,#azoom button,#szoom button{width:44px;height:44px}
     #tip{font-size:13px}
     #banner{top:calc(104px + env(safe-area-inset-top));width:calc(100% - 24px)}
   }
+  /* SFO air traffic */
+  #smap{background:#cfe5f0}
+  #smap .sring{font-size:calc(var(--fs,11.5)*.9px);fill:#6c8a9c;paint-order:stroke;stroke:rgba(255,255,255,.7);stroke-width:2px}
+  #smap .sap2{font-size:calc(var(--fs,11.5)*.95px);fill:#7b8791;font-weight:500;letter-spacing:.03em}
+  #smap.far .sap2{display:none}
+  #smap .ac{cursor:pointer}
+  #smap .acb{stroke:#fff;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 1px 1.2px rgba(0,0,0,.5))}
+  #smap .acl{display:none;font-size:11px;font-weight:600;fill:#16212b;paint-order:stroke;stroke:rgba(255,255,255,.9);stroke-width:3px;stroke-linejoin:round}
+  #smap:not(.far) .acl{display:block}
+  #smap.far .acl{display:none}
+  #smap .trail{opacity:.5;pointer-events:none}
+  #smap .ac.em .acb{stroke:#e8262c;stroke-width:3}
   @media (prefers-reduced-motion:reduce){.dot{animation:none}}
 </style>
 </head>
@@ -149,6 +166,7 @@
     <button role="tab" id="tab-bart" data-tab="bart" aria-selected="true">BART</button>
     <button role="tab" id="tab-caltrain" data-tab="caltrain" aria-selected="false">Caltrain</button>
     <button role="tab" id="tab-amtrak" data-tab="amtrak" aria-selected="false">Amtrak</button>
+    <button role="tab" id="tab-sfo" data-tab="sfo" aria-selected="false">SFO</button>
   </nav>
   <h1 id="h1">Live System Map</h1>
   <div class="spacer"></div>
@@ -158,6 +176,8 @@
   <div class="stat c-only"><span class="dot" id="cdot" style="background:#ffd36b;animation:none"></span><span id="cupd">Scheduled</span></div>
   <div class="stat a-only"><b id="acount">–</b> <span class="lbl-txt">trains running</span></div>
   <div class="stat a-only"><span class="dot" id="adot" style="background:#ffd36b;animation:none"></span><span id="aupd">Scheduled</span></div>
+  <div class="stat s-only"><b id="scount">–</b> <span class="lbl-txt">aircraft</span></div>
+  <div class="stat s-only"><span class="dot off" id="sdot"></span><span id="supd">Connecting…</span></div>
 </header>
 <div id="chips" role="group" aria-label="Filter by line"></div>
 <div id="banner"></div>
@@ -169,6 +189,9 @@
 <div id="achips" role="group" aria-label="Filter by direction"></div>
 <svg id="amap" viewBox="0 0 1100 1100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Amtrak schedule map, Oakland to Bakersfield"></svg>
 <div id="azoom"><button id="azin" aria-label="Zoom in">+</button><button id="azout" aria-label="Zoom out">−</button><button id="azrst" aria-label="Reset view" style="font-size:15px">⌂</button></div>
+<div id="schips" role="group" aria-label="Filter by flight phase"></div>
+<svg id="smap" viewBox="0 0 1100 1100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live air traffic around San Francisco International Airport"></svg>
+<div id="szoom"><button id="szin" aria-label="Zoom in">+</button><button id="szout" aria-label="Zoom out">−</button><button id="szrst" aria-label="Reset view" style="font-size:15px">⌂</button></div>
 <div id="tip" hidden></div>
 <div id="card" hidden></div>
 
@@ -453,7 +476,7 @@ for(const L of RANK){
   b.dataset.line=L; chipsEl.appendChild(b); chipCount[L]=b.querySelector('[data-c]');
 }
 function applyFocus(){
-  document.querySelectorAll('.chip').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.line===focusLine));c.classList.toggle('dim',!!focusLine&&c.dataset.line!==focusLine);});
+  chipsEl.querySelectorAll('.chip').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.line===focusLine));c.classList.toggle('dim',!!focusLine&&c.dataset.line!==focusLine);});
   for(const L in lineEls) lineEls[L].forEach(p=>p.style.opacity=(!focusLine||focusLine===L)?1:.16);
   trains.forEach(t=>t.g.style.opacity=(!focusLine||focusLine===t.line)?1:.12);
 }
@@ -513,7 +536,7 @@ function ingest(root){
     Object.assign(t,{u0:r.u,cap:r.cap,t0:now,info:r});
     next.set(t.id,t);
   }
-  old.forEach(o=>{ if(!used.has(o)) o.g.remove(); if(selTrain===o.id&&!used.has(o)){ closeTip(); card.hidden=true; } });
+  old.forEach(o=>{ if(!used.has(o)){ o.g.remove(); if(hoverTrain===o){ hoverTrain=null; showTip(); } if(selTrain===o.id){ closeTip(); card.hidden=true; } } });
   trains=next;
   // stats
   const per={};trains.forEach(t=>per[t.line]=(per[t.line]||0)+1);
@@ -521,9 +544,11 @@ function ingest(root){
   document.getElementById('count').textContent=trains.size;
   apiTime=`${root.time||''}`; lastFetch=now;
   applyFocus();
-  if(!trains.size) banner('No trains are currently reporting — BART may be outside service hours.'); else banner('');
+  if(document.body.dataset.tab==='bart'){
+    if(!trains.size) banner('No trains are currently reporting — BART may be outside service hours.'); else banner('');
+  }
   if(selStation) renderCard();
-  else if(selTrain && document.activeElement?.id!=='dest') renderTrainCard();
+  else if(selTrain && document.activeElement?.id!=='dest'){ const sc=card.scrollTop; renderTrainCard(); card.scrollTop=sc; }
 }
 function makeTrain(L){
   const g=el('g',{class:'train'},gTrains), c=LINES[L];
@@ -542,14 +567,14 @@ async function poll(){
   try{
     const r=await fetch(ETD_URL,{cache:'no-store'}); if(!r.ok) throw new Error(r.status);
     const j=await r.json(); ingest(j.root);
-    dot.classList.remove('off'); banner(trains.size?'':document.getElementById('banner').textContent);
+    dot.classList.remove('off'); if(document.body.dataset.tab==='bart') banner(trains.size?'':document.getElementById('banner').textContent);
   }catch(err){
     dot.classList.add('off'); upd.textContent='Offline — retrying'; console.warn(err);
-    if(!trains.size) banner('Couldn’t reach the BART API. Retrying…');
+    if(!trains.size && document.body.dataset.tab==='bart') banner('Couldn’t reach the BART API. Retrying…');
   }
 }
 setInterval(()=>{ if(!document.hidden&&document.body.dataset.tab==='bart') poll(); },POLL_MS);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&document.body.dataset.tab==='bart') poll(); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&document.body.dataset.tab==='bart'){ poll(); startBartLoop(); } });
 setInterval(()=>{ // "updated Ns ago"
   if(!lastFetch||document.getElementById('dot').classList.contains('off')) return;
   const s=Math.round((performance.now()-lastFetch)/1000);
@@ -567,7 +592,10 @@ const trainPos=t=>{ // current xy + heading for a train
 };
 let hoverTrain=null, selTrain=null, selStation=null, hoverStation=null;
 const BADDR={"12TH":"1245 Broadway, Oakland","16TH":"2000 Mission St, San Francisco","19TH":"1900 Broadway, Oakland","24TH":"2800 Mission St, San Francisco","ANTC":"1600 Slatten Ranch Rd, Antioch","ASHB":"3100 Adeline St, Berkeley","BALB":"401 Geneva Ave, San Francisco","BAYF":"15242 Hesperian Blvd., San Leandro","BERY":"1620 Berryessa Rd, San Jose","CAST":"3301 Norbridge Dr., Castro Valley","CIVC":"1150 Market St, San Francisco","COLS":"7200 San Leandro St., Oakland","COLM":"365 D St, Colma","CONC":"1451 Oakland Ave, Concord","DALY":"500 John Daly Blvd., Daly City","DBRK":"2160 Shattuck Ave, Berkeley","DUBL":"5801 Owens Dr., Pleasanton","DELN":"6400 Cutting Blvd., El Cerrito","PLZA":"6699 Fairmount Ave, El Cerrito","EMBR":"298 Market St, San Francisco","FRMT":"2000 BART Way, Fremont","FTVL":"3401 East 12th St, Oakland","GLEN":"2901 Diamond St, San Francisco","HAYW":"699 'B' St, Hayward","LAFY":"3601 Deer Hill Rd, Lafayette","LAKE":"800 Madison St, Oakland","MCAR":"555 40th St, Oakland","MLBR":"200 North Rollins Rd, Millbrae","MLPT":"1755 S. Milpitas Blvd., Milpitas","MONT":"598 Market St, San Francisco","NBRK":"1750 Sacramento St, Berkeley","NCON":"3700 Port Chicago Hwy, Concord","OAKL":"4 Airport Dr, Oakland","ORIN":"11 Camino Pablo, Orinda","PCTR":"2099 Railroad Ave, Pittsburg","PITT":"1700 West Leland Rd, Pittsburg","PHIL":"1365 Treat Blvd., Walnut Creek","POWL":"899 Market St, San Francisco","RICH":"1700 Nevin Ave, Richmond","ROCK":"5660 College Ave, Oakland","SBRN":"1151 Huntington Ave, San Bruno","SFIA":"International Terminal, Level 3, San Francisco Int'l Airport","SANL":"1401 San Leandro Blvd., San Leandro","SHAY":"28601 Dixon St, Hayward","SSAN":"1333 Mission Rd, South San Francisco","UCTY":"10 Union Square, Union City","WCRK":"200 Ygnacio Valley Rd, Walnut Creek","WARM":"45193 Warm Springs Blvd, Fremont","WDUB":"6501 Golden Gate Dr, Dublin","WOAK":"1451 7th St, Oakland"};
+let bartRaf=0;
+function startBartLoop(){ if(!bartRaf&&!document.hidden&&document.body.dataset.tab==='bart') bartRaf=requestAnimationFrame(frame); }
 function frame(now){
+  if(document.hidden||document.body.dataset.tab!=='bart'){ bartRaf=0; return; }
   trains.forEach(t=>{
     const el_=(now-t.t0)/60000;
     let target=t.u0+t.dir*el_;                    // keep moving at 1 min / min …
@@ -579,9 +607,9 @@ function frame(now){
     t.g.setAttribute('transform',`translate(${p.x.toFixed(1)},${p.y.toFixed(1)}) rotate(${p.ang.toFixed(0)}) scale(${ts.toFixed(2)})`);
     t.g.__t=t; t.g.classList.toggle('sel',selTrain===t.id);
   });
-  placeTip(); requestAnimationFrame(frame);
+  placeTip(); bartRaf=requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+startBartLoop();
 
 /* ---------------------------------------------------------------- tooltip + station card */
 const tip=document.getElementById('tip'), card=document.getElementById('card');
@@ -590,10 +618,10 @@ function showTip(){
   if(!t){ if(hoverStation) stationFlag(hoverStation); else tip.hidden=true; return; }
   const i=t.info, c=LINES[t.line], mins=Math.round(i.rawm), n=LIST[t.line].length;
   const waiting=(t.dir>0&&i.i===0)||(t.dir<0&&i.i===n-1);   // sitting at its terminal
-  tip.innerHTML=`<div class="t"><span class="sw" style="background:${c.color}"></span>${c.name} line → ${i.dest}</div>
-   <div class="r"><span>${waiting?'Departs':'Next stop'}</span><b>${ST[LIST[t.line][i.i]].name}</b></div>
+  tip.innerHTML=`<div class="t"><span class="sw" style="background:${c.color}"></span>${escA(c.name)} line → ${escA(i.dest)}</div>
+   <div class="r"><span>${waiting?'Departs':'Next stop'}</span><b>${escA(ST[LIST[t.line][i.i]].name)}</b></div>
    <div class="r"><span>${waiting?'In':'Arriving'}</span><b>${mins<=0?'now':mins+' min'}</b></div>
-   <div class="r"><span>Cars</span><b>${i.len||'–'}</b></div>
+   <div class="r"><span>Cars</span><b>${escA(i.len||'–')}</b></div>
    ${i.delay>=60?`<div class="r"><span>Delay</span><b style="color:#c0392b">${Math.round(i.delay/60)} min</b></div>`:''}`;
   tip.hidden=false; tip.__t=t; placeTip();
 }
@@ -601,8 +629,8 @@ function stationFlag(a){
   const s=ST[a], rows=[];
   for(const e of (stationETD[a]||[])) for(const x of e.est){ let L=String(x.color).toUpperCase(); if(L==='GRAY')L='GREY'; rows.push({m:x.minutes==='Leaving'?0:+x.minutes,L,dest:e.dest}); }
   rows.sort((p,q)=>p.m-q.m);
-  const next=rows.slice(0,2).map(r=>`<div class="r"><span><i class="sw2" style="background:${LINES[r.L]?.color||'#999'}"></i>${r.dest}</span><b>${r.m<=0?'Now':r.m+' min'}</b></div>`).join('');
-  tip.innerHTML=`<div class="t">${s.name}</div>${BADDR[a]?`<div class="r"><span>${escA(BADDR[a])}</span></div>`:''}${next}<div class="r hint"><span>Click for departures &amp; map</span></div>`;
+  const next=rows.slice(0,2).map(r=>`<div class="r"><span><i class="sw2" style="background:${LINES[r.L]?.color||'#999'}"></i>${escA(r.dest)}</span><b>${r.m<=0?'Now':r.m+' min'}</b></div>`).join('');
+  tip.innerHTML=`<div class="t">${escA(s.name)}</div>${BADDR[a]?`<div class="r"><span>${escA(BADDR[a])}</span></div>`:''}${next}<div class="r hint"><span>Click for departures &amp; map</span></div>`;
   tip.hidden=false; tip.__t={x:s.x,y:s.y}; placeTip();
 }
 function placeTip(){
@@ -621,39 +649,42 @@ svg.addEventListener('click',()=>{ if(moved) return; closeTip(); card.hidden=tru
 function openCard(a){selStation=a;closeTip();renderCard();}
 function renderCard(){
   syncPanelOpen=false;
-  const s=ST[a=selStation]; if(!s) return; var a;
+  const a=selStation, s=ST[a]; if(!s) return;
   const rows=[];
   for(const e of (stationETD[a]||[])) for(const x of e.est){
     let L=String(x.color).toUpperCase(); if(L==='GRAY')L='GREY';
-    rows.push({m:x.minutes==='Leaving'?0:+x.minutes,L,dest:e.dest,len:x.length,delay:+x.delay});
+    rows.push({m:x.minutes==='Leaving'?0:+x.minutes,L,dest:e.dest,len:x.length,delay:+x.delay||0});
   }
   rows.sort((p,q)=>p.m-q.m);
-  const html=rows.slice(0,8).map(r=>`<div class="dep"><i style="background:${LINES[r.L]?.color||'#999'}"></i><span>${r.dest}<br><em>${r.len}-car${r.delay>=60?` · ${Math.round(r.delay/60)} min late`:''}</em></span><b>${r.m<=0?'Now':r.m+' min'}</b></div>`).join('');
-  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${s.name}</h2>${addrLink(BADDR[a],s.name,s.lat,s.lon)}${html||'<div class="none">No upcoming departures reported.</div>'}<h3>Best car for this exit</h3><p class="sub">Which part of the train to board so you step off nearest the exit here. Saved on this device.</p>${['North','South'].map(dn=>`<div class="tiprow"><span>${dn}bound</span>${tipSeg(a,dn)}</div>`).join('')}`;
+  const html=rows.slice(0,8).map(r=>`<div class="dep"><i style="background:${LINES[r.L]?.color||'#999'}"></i><span>${escA(r.dest)}<br><em>${escA(r.len||'–')}-car${r.delay>=60?` · ${Math.round(r.delay/60)} min late`:''}</em></span><b>${r.m<=0?'Now':r.m+' min'}</b></div>`).join('');
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${escA(s.name)}</h2>${addrLink(BADDR[a],s.name,s.lat,s.lon)}${html||'<div class="none">No upcoming departures reported.</div>'}<h3>Best car for this exit</h3><p class="sub">Which part of the train to board so you step off nearest the exit here. Saved on this device.</p>${['North','South'].map(dn=>`<div class="tiprow"><span>${dn}bound</span>${tipSeg(a,dn)}</div>`).join('')}`;
   card.querySelector('.x').onclick=()=>{card.hidden=true;selStation=null;};
   card.hidden=false;
 }
 
 /* ---------------------------------------------------------------- rider tips: best car to board for a given exit */
-let TIPS={};   // key -> {v:'front'|'middle'|'rear'|null, t:ms}  (null = cleared; kept so a clear syncs too)
+const POS=[['front','Front'],['middle','Middle'],['rear','Rear']], POSLBL={front:'front',middle:'middle',rear:'rear'};
+const validTipKey=k=>{ const p=String(k).split('|'); return p.length===2&&Object.hasOwn(ST,p[0])&&(p[1]==='North'||p[1]==='South'); };
+const cleanTipVal=v=>v&&Object.hasOwn(POSLBL,v)?v:null;
+let TIPS=Object.create(null);   // key -> {v:'front'|'middle'|'rear'|null, t:ms}  (null = cleared; kept so a clear syncs too)
 try{
   const v2=JSON.parse(localStorage.getItem('bart-tips-v2')||'null');
-  if(v2&&typeof v2==='object') TIPS=v2;
-  else { const v1=JSON.parse(localStorage.getItem('bart-tips-v1')||'{}')||{}; for(const k in v1) TIPS[k]={v:v1[k],t:Date.now()}; }
+  if(v2&&typeof v2==='object'){ for(const k in v2) if(Object.hasOwn(v2,k)&&validTipKey(k)&&v2[k]&&typeof v2[k].t==='number') TIPS[k]={v:cleanTipVal(v2[k].v),t:v2[k].t}; }
+  else { const v1=JSON.parse(localStorage.getItem('bart-tips-v1')||'{}')||{}; for(const k in v1) if(Object.hasOwn(v1,k)&&validTipKey(k)) TIPS[k]={v:cleanTipVal(v1[k]),t:Date.now()}; }
 }catch(e){}
 const persistTips=()=>{ try{ localStorage.setItem('bart-tips-v2',JSON.stringify(TIPS)); }catch(e){} };
 const saveTips=()=>{ persistTips(); schedulePush(); };
-const tipVal=k=>TIPS[k]?.v||null;
-const POS=[['front','Front'],['middle','Middle'],['rear','Rear']], POSLBL={front:'front',middle:'middle',rear:'rear'};
+const tipVal=k=>cleanTipVal(TIPS[k]?.v);
 const tipKey=(st,dn)=>st+'|'+dn;
 function tipSeg(st,dn){
   const cur=tipVal(tipKey(st,dn));
-  return `<div class="seg" role="group" aria-label="Best car, ${dn}bound">`+POS.map(([k,l])=>`<button data-tip="${st}|${dn}|${k}" aria-pressed="${cur===k}">${l}</button>`).join('')+(cur?`<button class="clr" data-tip="${st}|${dn}|" aria-label="Clear tip">Clear</button>`:'')+`</div>`;
+  return `<div class="seg" role="group" aria-label="Best car, ${escA(dn)}bound">`+POS.map(([k,l])=>`<button data-tip="${escA(st)}|${escA(dn)}|${k}" aria-pressed="${cur===k}">${l}</button>`).join('')+(cur?`<button class="clr" data-tip="${escA(st)}|${escA(dn)}|" aria-label="Clear tip">Clear</button>`:'')+`</div>`;
 }
 card.addEventListener('click',e=>{
   const b=e.target.closest('[data-tip]'); if(!b) return;
   const [st,dn,k]=b.dataset.tip.split('|');
-  TIPS[tipKey(st,dn)]={v:k||null,t:Date.now()};
+  const key=tipKey(st,dn); if(!validTipKey(key)) return;
+  TIPS[key]={v:cleanTipVal(k),t:Date.now()};
   saveTips(); if(selTrain) renderTrainCard(); else if(selStation) renderCard();
 });
 const tripDest={};
@@ -663,15 +694,15 @@ function renderTrainCard(){
   const i=t.info, l=LIST[t.line], c=LINES[t.line], dn=i.dn||(t.dir>0?'South':'North');
   const stops=t.dir>0?l.slice(i.i):l.slice(0,i.i+1).reverse();
   let dest=tripDest[t.id]; if(!stops.includes(dest)) dest=null;
-  const opts=stops.map(a=>`<option value="${a}"${a===dest?' selected':''}>${ST[a].name}</option>`).join('');
+  const opts=stops.map(a=>`<option value="${a}"${a===dest?' selected':''}>${escA(ST[a].name)}</option>`).join('');
   let body='';
   if(dest){
     const tip=tipVal(tipKey(dest,dn)), nm=ST[dest].name;
-    body=tip?`<div class="rec">Board the <b>${POSLBL[tip]}</b> of the train</div><p class="sub">to step off closest to the exit at ${nm}</p>`
-            :`<div class="none">No tip saved yet for ${nm} (${dn}bound).</div>`;
+    body=tip?`<div class="rec">Board the <b>${POSLBL[tip]}</b> of the train</div><p class="sub">to step off closest to the exit at ${escA(nm)}</p>`
+            :`<div class="none">No tip saved yet for ${escA(nm)} (${escA(dn)}bound).</div>`;
     body+=`<p class="sub">${tip?'Not right? Change it:':'If you know it, add it:'} best car to board</p>`+tipSeg(dest,dn);
   } else body='<p class="sub">Pick your stop to see which car to board for the closest exit.</p>';
-  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>${c.name} line → ${i.dest}</h2>
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>${escA(c.name)} line → ${escA(i.dest)}</h2>
     <label class="lab" for="dest">Where are you getting off?</label>
     <select id="dest"><option value="">Choose a station…</option>${opts}</select>${body}`;
   card.querySelector('.x').onclick=()=>{ card.hidden=true; closeTip(); };
@@ -689,8 +720,12 @@ let syncState={at:0,msg:'',busy:false}, pushTimer=0, syncPanelOpen=false;
 document.getElementById('zsync').classList.toggle('on',!!syncCode);
 function mergeRemote(remote){
   let changed=false;
-  for(const k in remote||{}){ const r=remote[k]; if(!r||typeof r.t!=='number') continue;
-    const l=TIPS[k]; if(!l||l.t<r.t){ TIPS[k]={v:r.v||null,t:r.t}; changed=true; } }
+  for(const k in remote||{}){
+    if(!Object.hasOwn(remote,k)||!validTipKey(k)) continue;
+    const r=remote[k]; if(!r||typeof r.t!=='number'||!isFinite(r.t)) continue;
+    const v=cleanTipVal(r.v), l=TIPS[k];
+    if(!l||l.t<r.t){ TIPS[k]={v,t:r.t}; changed=true; }
+  }
   return changed;
 }
 async function syncNow(){
@@ -969,21 +1004,28 @@ function makeTrain(k,key){
   g.addEventListener('pointerleave',()=>{ hoverKey=null; });
   return g;
 }
+function liveState(tr,y){
+  const S=tr.s,n=S.length,Y=k=>ST[S[k][0]].y;
+  for(let k=0;k<n;k++) if(Math.abs(y-Y(k))<4) return {j:k,f:0,y,at:true};
+  for(let k=0;k<n-1;k++){ const a=Y(k),b=Y(k+1); if(y>=Math.min(a,b)&&y<=Math.max(a,b)) return {j:k,f:b===a?0:(y-a)/(b-a),y,at:false}; }
+  return {j:Math.abs(y-Y(0))<Math.abs(y-Y(n-1))?0:n-1,f:0,y,at:true};
+}
 function tick(){
   const nowM=clock(), ts=Math.min(2.2,Math.max(1,0.8/S)), seen=new Set(), perKind={};
   for(const it of insts){
-    const t=nowM+it.off; let st=stateAt(it.tr,t), lv=null, delay=null;
-    const L=it.off===0&&liveOK?live.get(it.tr.n):null;
+    const t=nowM+it.off, s=it.tr.s, inWin=t>=s[0][2]-120&&t<=s[s.length-1][1]+240;
+    let st=stateAt(it.tr,t), lv=null, delay=null;
+    const L=inWin&&liveOK?live.get(it.tr.n):null;
     if(L&&Date.now()-L.rec<240000&&L.y<=yTerm+10){
-      const ageMin=(Date.now()-L.rec)/60000, tRec=t-ageMin, sRec=stateAt(it.tr,tRec);
+      const ageMin=Math.max(0,(Date.now()-L.rec)/60000), tRec=t-ageMin, sRec=stateAt(it.tr,tRec);
       const y=Math.max(ST[0].y,Math.min(yTerm,L.y+(st&&sRec?st.y-sRec.y:0)));
-      delay=schedDelay(it.tr,y,tRec); st=st?{...st,y}:{j:0,f:0,y,at:true}; lv=L;
+      delay=schedDelay(it.tr,y,tRec); st=liveState(it.tr,y); lv=L;
     }
     if(!st) continue;
     seen.add(it.key); perKind[it.tr.k]=(perKind[it.tr.k]||0)+1;
     let r=recs.get(it.key);
     if(!r){ r={g:makeTrain(it.tr.k,it.key),it}; r.g.__key=it.key; recs.set(it.key,r); }
-    r.st=st; r.t=t; r.live=!!lv; r.delay=delay; r.liveAge=lv?(Date.now()-lv.rec)/1000:null;
+    r.st=st; r.t=t; r.live=!!lv; r.delay=delay; r.liveAge=lv?Math.max(0,(Date.now()-lv.rec)/1000):null;
     const lane=it.tr.d===1?-1:1, off=lane*7*ts;
     const x=bx(st.y)+PERP[0]*off, y=st.y+PERP[1]*off;
     r.g.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${(DIR_ANG+(it.tr.d===1?0:180)).toFixed(0)}) scale(${ts.toFixed(2)})`);
@@ -1030,19 +1072,19 @@ function renderCard(){
 }
 function renderTrain(){
   const r=recs.get(sel.train); if(!r){ card.hidden=true; return; }
-  const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], last=ST[s[s.length-1][0]].name, n=s.length;
+  const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], last=ST[s[s.length-1][0]].name, n=s.length, eff=r.live&&r.delay>=2?r.delay:0;
   let status,nextI;
   if(st.at){
     const nm=ST[s[st.j][0]].name;
-    if(st.j===0){ status=`<div class="r"><span>Status</span><b>${t>=s[0][2]?'Departing':'Boarding'} ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[0][2])}</b></div>`; nextI=1; }
+    if(st.j===0){ status=`<div class="r"><span>Status</span><b>${t>=s[0][2]+eff?'Departing':'Boarding'} ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[0][2]+eff)}</b></div>`; nextI=1; }
     else if(st.j===n-1){ status=`<div class="r"><span>Status</span><b>Arrived at ${esc(nm)}</b></div>`; nextI=n; }
-    else { status=`<div class="r"><span>Status</span><b>At ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[st.j][2])}</b></div>`; nextI=st.j+1; }
+    else { status=`<div class="r"><span>Status</span><b>At ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[st.j][2]+eff)}</b></div>`; nextI=st.j+1; }
   } else {
     nextI=st.j+1; const a=ST[s[st.j][0]].name,b=ST[s[nextI][0]];
-    status=`<div class="r"><span>Between</span><b>${esc(a)} → ${esc(b.name)}</b></div><div class="r"><span>Arrives ${esc(b.name)}</span><b>${fmtT(s[nextI][1])} · ${inMin(s[nextI][1]-t)}</b></div>`;
+    status=`<div class="r"><span>Between</span><b>${esc(a)} → ${esc(b.name)}</b></div><div class="r"><span>Arrives ${esc(b.name)}</span><b>${fmtT(s[nextI][1]+eff)} · ${inMin(s[nextI][1]+eff-t)}</b></div>`;
   }
   const lvRows=r.live?`<div class="r"><span>Location</span><b>Live GPS · ${Math.round(r.liveAge)}s ago</b></div>`+(r.delay!=null?`<div class="r"><span>Schedule</span><b>${Math.abs(r.delay)<2?'On time':Math.round(Math.abs(r.delay))+' min '+(r.delay>0?'late':'early')}</b></div>`:''):'';
-  const rows=s.slice(nextI).map((x,i)=>`<div class="dep"><span>${esc(ST[x[0]].name)}</span><b>${fmtT(x[1])}</b></div>`).join('');
+  const rows=s.slice(nextI).map((x,i)=>`<div class="dep"><span>${esc(ST[x[0]].name)}</span><b>${fmtT(x[1]+eff)}</b></div>`).join('');
   card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>${c.name} ${esc(tr.n)} → ${esc(last)}</h2>
     <p class="sub">${dirName(tr.d)} · ${esc(ST[s[0][0]].name)} to ${esc(last)}</p>
     <div class="trs">${status}${lvRows}</div>
@@ -1056,7 +1098,7 @@ function renderStation(){
   const i=sel.station, s=ST[i], nowM=clock(), by=[[],[]];
   for(const it of insts){
     const t=nowM+it.off, stops=it.tr.s;
-    for(let j=0;j<stops.length;j++) if(stops[j][0]===i&&j<stops.length-1){ const dep=stops[j][2]; if(dep>=t-0.5){ const rr=recs.get(it.key), dl=rr&&rr.delay!=null&&Math.abs(rr.delay)>=2?rr.delay:0; by[it.tr.d].push({it,dep:dep+dl,wait:dep+dl-t,dl}); } }
+    for(let j=0;j<stops.length;j++) if(stops[j][0]===i&&j<stops.length-1){ const dep=stops[j][2], rr=recs.get(it.key), dl=rr&&rr.delay!=null&&Math.abs(rr.delay)>=2?rr.delay:0; if(dep+dl>=t-0.5) by[it.tr.d].push({it,dep:dep+dl,wait:dep+dl-t,dl}); }
   }
   let html='';
   for(const d of [0,1]){
@@ -1349,8 +1391,9 @@ function makeTrain(k,key){
 function tick(){
   const nowM=clock(), ts=Math.min(2.4,Math.max(1,0.8/S)), seen=new Set(), perKind={};
   for(const it of insts){
-    const t=nowM+it.off; let st=stateAt(it.tr,t), lv=null;
-    const L=it.off===0&&liveOK?live.get(it.tr.n):null;
+    const t=nowM+it.off, s=it.tr.s, inWin=t>=s[0][2]-120&&t<=s[s.length-1][1]+360;
+    let st=stateAt(it.tr,t), lv=null;
+    const L=inWin&&liveOK?live.get(it.tr.n):null;
     if(L&&Date.now()-L.rec<480000){
       const ageMin=Math.max(0,(Date.now()-L.rec)/60000), sRec=stateAt(it.tr,t-ageMin);
       st=liveState(it.tr,Math.max(0,Math.min(TOT,L.arc+(st&&sRec&&L.state!=='Predeparture'?st.arc-sRec.arc:0)))); lv=L;
@@ -1408,9 +1451,9 @@ function renderTrain(){
   let status,nextI;
   if(st.at){
     const nm=ST[s[st.j][0]].name;
-    if(st.j===0){ status=`<div class="r"><span>Status</span><b>${t>=s[0][2]?'Departing':'Boarding'} ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[0][2])}</b></div>`; nextI=1; }
+    if(st.j===0){ status=`<div class="r"><span>Status</span><b>${t>=s[0][2]+eff?'Departing':'Boarding'} ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[0][2]+eff)}</b></div>`; nextI=1; }
     else if(st.j===n-1){ status=`<div class="r"><span>Status</span><b>Arrived at ${esc(nm)}</b></div>`; nextI=n; }
-    else { status=`<div class="r"><span>Status</span><b>At ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[st.j][2])}</b></div>`; nextI=st.j+1; }
+    else { status=`<div class="r"><span>Status</span><b>At ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[st.j][2]+eff)}</b></div>`; nextI=st.j+1; }
   } else {
     nextI=st.j+1; const a=ST[s[st.j][0]].name,b=ST[s[nextI][0]];
     status=`<div class="r"><span>Between</span><b>${esc(a)} → ${esc(b.name)}</b></div><div class="r"><span>Arrives ${esc(b.name)}</span><b>${fmtT(s[nextI][1]+eff)} · ${inMin(s[nextI][1]+eff-t)}</b></div>`;
@@ -1430,7 +1473,7 @@ function renderStation(){
   const i=sel.station, s=ST[i], nowM=clock(), by=[[],[]];
   for(const it of insts){
     const t=nowM+it.off, stops=it.tr.s;
-    for(let j=0;j<stops.length;j++) if(stops[j][0]===i&&j<stops.length-1){ const dep=stops[j][2]; if(dep>=t-0.5){ const rr=recs.get(it.key), dl=rr&&rr.live&&rr.delay>=2?rr.delay:0; by[it.tr.d].push({it,dep:dep+dl,wait:dep+dl-t,dl}); } }
+    for(let j=0;j<stops.length;j++) if(stops[j][0]===i&&j<stops.length-1){ const dep=stops[j][2], rr=recs.get(it.key), dl=rr&&rr.live&&rr.delay>=2?rr.delay:0; if(dep+dl>=t-0.5) by[it.tr.d].push({it,dep:dep+dl,wait:dep+dl-t,dl}); }
   }
   let html='';
   for(const d of [1,0]){
@@ -1493,10 +1536,260 @@ window.AM={
 })();
 
 
+/* ================================================================ SFO air traffic tab
+   Live ADS-B positions around San Francisco International (through our /api/sfo-live proxy), dead-reckoned between updates. */
+(function(){
+'use strict';
+const NS='http://www.w3.org/2000/svg';
+const svg=document.getElementById('smap'), card=document.getElementById('card'), tipEl=document.getElementById('tip');
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+const SAPI=typeof API!=='undefined'?API:(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'https://bart-live-map.isaac-hartman.workers.dev':'');
+
+/* ---------------------------------------------------------------- geometry: flat map centred on SFO, 1 nm = K px */
+const LAT0=37.619, LON0=-122.375, K=26, R=Math.PI/180, CL=Math.cos(LAT0*R);
+const px=(lat,lon)=>[(lon-LON0)*CL*60*K, -(lat-LAT0)*60*K];
+const pts=l=>l.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(',')).join(' ');
+const nmTo=(lat,lon)=>{ const dx=(lon-LON0)*CL*60, dy=(lat-LAT0)*60; return Math.hypot(dx,dy); };
+const brgTo=(lat,lon)=>{ const dx=(LON0-lon)*Math.cos(lat*R), dy=LAT0-lat; return (Math.atan2(dx,dy)/R+360)%360; };   // bearing from the aircraft to SFO
+const angd=(a,b)=>{ let d=Math.abs(a-b)%360; return d>180?360-d:d; };
+
+const WATER='#cfe5f0', SHORE='#aebcc6', LANDC='#f0efea';
+const gBg=el('g',{},svg), gRings=el('g',{},svg), gAp=el('g',{},svg), gLabels=el('g',{},svg), gTrails=el('g',{},svg), gPlanes=el('g',{},svg);
+el('rect',{x:-6000,y:-6000,width:12000,height:12000,fill:WATER},gBg);
+const PACIFIC=[[37.811,-122.477],[37.800,-122.505],[37.787,-122.513],[37.765,-122.512],[37.740,-122.508],[37.715,-122.503],[37.690,-122.499],[37.660,-122.497],[37.630,-122.497],[37.595,-122.516],[37.555,-122.520],[37.500,-122.495],[37.466,-122.447],[37.400,-122.405],[37.330,-122.405],[37.250,-122.420],[37.180,-122.385],[37.108,-122.330],[37.050,-122.280],[37.010,-122.190],[36.960,-122.070],[36.958,-122.020],[36.965,-121.950],[36.940,-121.870],[36.900,-121.800],[36.800,-121.790],[36.500,-121.800],[36.3,-121.8],[36.3,-120.4],[38.1,-120.4],[38.1,-122.15],[37.93,-122.33]], EAST=[[37.900,-122.320],[37.870,-122.315],[37.840,-122.310],[37.822,-122.325],[37.805,-122.335],[37.795,-122.315],[37.775,-122.300],[37.765,-122.250],[37.740,-122.235],[37.720,-122.250],[37.705,-122.220],[37.690,-122.195],[37.650,-122.150],[37.620,-122.130],[37.590,-122.120],[37.560,-122.110],[37.540,-122.090],[37.510,-122.075],[37.490,-122.050],[37.470,-122.000],[37.450,-121.975]], WEST=[[37.811,-122.477],[37.806,-122.462],[37.806,-122.447],[37.808,-122.437],[37.807,-122.428],[37.808,-122.416],[37.808,-122.410],[37.804,-122.403],[37.795,-122.393],[37.788,-122.386],[37.778,-122.388],[37.771,-122.386],[37.755,-122.383],[37.745,-122.379],[37.738,-122.371],[37.728,-122.360],[37.725,-122.354],[37.716,-122.366],[37.712,-122.383],[37.700,-122.388],[37.685,-122.390],[37.674,-122.386],[37.660,-122.378],[37.640,-122.378],[37.620,-122.368],[37.612,-122.355],[37.600,-122.352],[37.590,-122.333],[37.592,-122.312],[37.583,-122.295],[37.578,-122.270],[37.568,-122.260],[37.550,-122.260],[37.530,-122.250],[37.515,-122.225],[37.505,-122.200],[37.500,-122.170],[37.495,-122.140],[37.480,-122.115],[37.460,-122.105],[37.440,-122.095],[37.425,-122.085],[37.420,-122.060],[37.430,-122.030],[37.440,-122.000],[37.450,-121.980]];
+const MARIN=[[37.826,-122.479],[37.835,-122.485],[37.85,-122.478],[37.859,-122.470],[37.872,-122.462],[37.880,-122.451],[37.893,-122.455],[37.905,-122.480],[37.93,-122.50],[38.0,-122.50],[38.2,-122.5],[38.2,-122.9],[38.0,-122.8],[37.95,-122.73],[37.91,-122.68],[37.86,-122.58],[37.815,-122.529]];
+const LAND=pts([...PACIFIC,...EAST,...WEST.slice().reverse()]), LANDM=pts(MARIN);
+for(const L of [LAND,LANDM]){
+  el('polygon',{points:L,fill:'none',stroke:'#e1edf4','stroke-width':16,'stroke-linejoin':'round'},gBg);
+  el('polygon',{points:L,fill:LANDC,stroke:SHORE,'stroke-width':1.6,'stroke-linejoin':'round'},gBg);
+}
+// range rings
+for(const nm of [5,10,15,20,25,30]){
+  el('circle',{cx:0,cy:0,r:nm*K,fill:'none',stroke:'#7d97a8','stroke-opacity':.55,'stroke-width':1,'stroke-dasharray':'3 5'},gRings);
+  const t=el('text',{x:0,y:-nm*K-3,'text-anchor':'middle',class:'sring'},gRings); t.textContent=nm+' nm';
+}
+// airports and runways (thresholds from OurAirports)
+const APTS=[
+  {id:'SFO',name:'San Francisco Intl',lat:37.6189,lon:-122.3750,big:1,rw:[[37.628742,-122.39341,37.613538,-122.35716],[37.626298,-122.393124,37.61172,-122.358367],[37.607898,-122.38295,37.626476,-122.37063],[37.606333,-122.381061,37.627346,-122.367124]]},
+  {id:'OAK',name:'Oakland Intl',lat:37.7213,lon:-122.2208,big:1,rw:[[37.730499,-122.222,37.724815,-122.204709],[37.728699,-122.225998,37.722301,-122.206001],[37.720063,-122.242115,37.701493,-122.214258],[37.740299,-122.223,37.731363,-122.219674]]},
+  {id:'SJC',name:'San José Mineta Intl',lat:37.3626,lon:-121.9291,big:1,rw:[[37.375,-121.940002,37.352259,-121.915256],[37.373699,-121.942002,37.351001,-121.916999]]},
+  {id:'SQL',name:'San Carlos',lat:37.5119,lon:-122.2495,rw:[[37.514528,-122.25256,37.509198,-122.246527]]},
+  {id:'PAO',name:'Palo Alto',lat:37.4611,lon:-122.115,rw:[[37.463751,-122.117655,37.458492,-122.112438]]},
+  {id:'HWD',name:'Hayward Executive',lat:37.6592,lon:-122.1217,rw:[[37.662478,-122.127264,37.658199,-122.117996],[37.661999,-122.12999,37.654263,-122.112736]]},
+  {id:'HAF',name:'Half Moon Bay',lat:37.5134,lon:-122.5011,rw:[[37.518501,-122.507004,37.50842,-122.495278]]},
+  {id:'NUQ',name:'Moffett Field',lat:37.4161,lon:-122.0491,rw:[[37.428923,-122.054606,37.405551,-122.042598],[37.425201,-122.055,37.404587,-122.044427]]},
+];
+for(const a of APTS){
+  for(const r of a.rw){ const [x1,y1]=px(r[0],r[1]), [x2,y2]=px(r[2],r[3]);
+    el('line',{x1,y1,x2,y2,stroke:'#fff',opacity:.9,'stroke-width':a.big?7:5,'stroke-linecap':'round'},gAp);
+    el('line',{x1,y1,x2,y2,stroke:'#59656f','stroke-width':a.big?4:3,'stroke-linecap':'butt'},gAp); }
+  const [x,y]=px(a.lat,a.lon), t=el('text',{x:x+(a.id==='SFO'?-18:14),y:y+(a.id==='SFO'?30:-10),class:'lbl term sap','text-anchor':a.id==='SFO'?'end':'start'},gLabels); t.textContent=a.id;
+}
+const PLACES=[['San Francisco',37.775,-122.43],['Oakland',37.80,-122.25],['Berkeley',37.872,-122.27],['Daly City',37.69,-122.47],['San Mateo',37.563,-122.323],['Redwood City',37.485,-122.236],['Palo Alto',37.44,-122.16],['Hayward',37.67,-122.08],['Pacifica',37.614,-122.50],['Half Moon Bay',37.464,-122.43],['Fremont',37.55,-122.0],['San Rafael',37.973,-122.53],['Sausalito',37.86,-122.50]];
+for(const [n,la,lo] of PLACES){ const [x,y]=px(la,lo), t=el('text',{x,y,class:'lbl sap2','text-anchor':'middle'},gLabels); t.textContent=n; }
+for(const [n,la,lo,r] of [['Pacific Ocean',37.62,-122.62,-90],['San Francisco Bay',37.63,-122.25,0],['San Pablo Bay',38.04,-122.35,0]]){ const [x,y]=px(la,lo), t=el('text',{x,y,class:'water-lbl','text-anchor':'middle',transform:`rotate(${r} ${x} ${y})`},gLabels); t.textContent=n; }
+
+/* ---------------------------------------------------------------- viewport */
+let vb={x:-500,y:-500,w:1000,h:1000}, S=1, active=false, homeVB={x:0,y:0,w:1e9,h:1e9}, moved=false, fitted=false;
+function setVB(){
+  svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const r=svg.getBoundingClientRect(); S=Math.max(r.width/vb.w,r.height/vb.h)||1;
+  svg.style.setProperty('--fs',Math.min(24,Math.max(11.5,9.5/S)).toFixed(1));
+  svg.classList.toggle('far',S<0.55);
+}
+function fit(){
+  const phone=VW()<700, top=phone?100:108, H=innerHeight-top-8;
+  const s=Math.min(H/(2*17*K),VW()/(2*17*K)), w=VW()/s, h=innerHeight/s;
+  vb={x:-w/2,y:-(top+H/2)/s,w,h}; homeVB={...vb,maxW:w*1.9}; setVB(); fitted=true;
+}
+function zoomAt(cx,cy,k){
+  const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+  const ox=(r.width-vb.w*s)/2, oy=(r.height-vb.h*s)/2;
+  const mx=vb.x+(cx-r.left-ox)/s, my=vb.y+(cy-r.top-oy)/s;
+  const nw=Math.min(homeVB.maxW,Math.max(180,vb.w*k)), f=nw/vb.w;
+  vb={x:mx-(mx-vb.x)*f,y:my-(my-vb.y)*f,w:nw,h:vb.h*f}; setVB();
+}
+const ptrs=new Map(); let lastPinch=0;
+svg.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;svg.setPointerCapture?.(e.pointerId);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];lastPinch=Math.hypot(a.x-b.x,a.y-b.y);}});
+svg.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);
+  if(!p){ if(e.pointerType==='mouse') hoverAt(e.clientX,e.clientY); return; }
+  const dx=e.clientX-p.x, dy=e.clientY-p.y;
+  if(ptrs.size===1){
+    if(!moved&&Math.hypot(dx,dy)<4) return;
+    moved=true; svg.classList.add('drag');
+    const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+    vb.x-=dx/s; vb.y-=dy/s; p.x=e.clientX; p.y=e.clientY; setVB();
+  } else if(ptrs.size===2){
+    p.x=e.clientX; p.y=e.clientY; const [a,b]=[...ptrs.values()], d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(lastPinch) zoomAt((a.x+b.x)/2,(a.y+b.y)/2,lastPinch/d); lastPinch=d; moved=true;
+  }
+});
+const endPtr=e=>{ptrs.delete(e.pointerId);lastPinch=0;svg.classList.remove('drag');setTimeout(()=>moved=false,0);};
+svg.addEventListener('pointerup',endPtr); svg.addEventListener('pointercancel',endPtr);
+svg.addEventListener('pointerleave',()=>{ hoverKey=null; });
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0015));},{passive:false});
+const mid=()=>{ const r=svg.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; };
+document.getElementById('szin').onclick=()=>zoomAt(...mid(),0.75);
+document.getElementById('szout').onclick=()=>zoomAt(...mid(),1.33);
+document.getElementById('szrst').onclick=fit;
+addEventListener('resize',()=>{ if(active) fit(); });
+
+/* ---------------------------------------------------------------- aircraft */
+const CLS={
+  arr:{name:'Arriving',   color:'#1a7fd1', sub:'Inbound to SFO'},
+  dep:{name:'Departing',  color:'#f08a1c', sub:'Outbound from SFO'},
+  gnd:{name:'On ground',  color:'#7b8793', sub:'Taxiing / parked'},
+  oth:{name:'Other',      color:'#7a55c2', sub:'Overflights, other airports'},
+};
+const CORDER=['arr','dep','gnd','oth'];
+const PLANE='M0,-12 L1.9,-4.2 L11,1.2 L11,3.6 L1.9,1.6 L1.4,8 L4.6,10.2 L4.6,11.8 L0,10.8 L-4.6,11.8 L-4.6,10.2 L-1.4,8 L-1.9,1.6 L-11,3.6 L-11,1.2 L-1.9,-4.2 Z';
+const recs=new Map(); let focus=null, sel=null, hoverKey=null, lastOK=0, polled=false, pollTimer=0, raf=0, tipCache='';
+const fmtN=n=>Math.round(n).toLocaleString('en-US');
+function classify(r,lat,lon){
+  if(r.alt==='ground') return 'gnd';
+  const alt=r.alt, d=nmTo(lat,lon), vr=r.vr||0;
+  if(r.trk==null||alt==null) return 'oth';
+  const off=angd(r.trk,brgTo(lat,lon));
+  if(d<40&&alt<12000&&off<35&&(vr<-200||(alt<3000&&vr<=100))&&(alt>=2000||d<8)) return 'arr';
+  if(d<35&&alt<16000&&off>110&&vr>300) return 'dep';
+  return 'oth';
+}
+function mk(h){
+  const g=el('g',{class:'ac'},gPlanes), body=el('path',{d:PLANE,class:'acb'},g); el('circle',{r:16,fill:'transparent'},g);
+  const t=el('text',{class:'acl',x:13,y:4},g);
+  const trail=el('polyline',{class:'trail',fill:'none','stroke-width':1.6,'stroke-linejoin':'round','stroke-linecap':'round'},gTrails);
+  g.addEventListener('click',e=>{ e.stopPropagation(); if(moved) return; sel=h; renderCard(); });
+  return {h,g,body,t,trail,fixes:[]};
+}
+function ingest(j){
+  const now=Date.now(), seen=new Set(), base=(typeof j.ts==='number'&&Math.abs(now-j.ts)<600000)?j.ts:now;   // positions are as old as the relay's last fetch, not as old as this poll
+  for(const p of j.v){
+    const k=p.h; if(!k) continue; seen.add(k);
+    let r=recs.get(k); if(!r){ r=mk(k); recs.set(k,r); }
+    const fixT=base-(p.sp||0)*1000;
+    if(!r.fixes.length||r.fixes[r.fixes.length-1][2]!==p.la+','+p.lo) { r.fixes.push([p.la,p.lo,p.la+','+p.lo]); if(r.fixes.length>14) r.fixes.shift(); }
+    Object.assign(r,{call:p.f,reg:p.r,type:p.t,desc:p.d,alt:p.a,gs:p.g,trk:p.k,vr:p.v,sq:p.s,em:p.e,la:p.la,lo:p.lo,t0:fixT});
+    r.cls=classify(r,p.la,p.lo);
+    r.body.setAttribute('fill',CLS[r.cls].color); r.t.textContent=r.call||r.reg||k.toUpperCase();
+    r.trail.setAttribute('stroke',CLS[r.cls].color);
+    r.trail.setAttribute('points',r.fixes.map(f=>px(f[0],f[1]).map(v=>v.toFixed(1)).join(',')).join(' '));
+    r.g.classList.toggle('em',!!r.em||['7500','7600','7700'].includes(r.sq));
+  }
+  for(const [k,r] of recs) if(!seen.has(k)){ r.g.remove(); r.trail.remove(); recs.delete(k); if(sel===k){ sel=null; card.hidden=true; } if(hoverKey===k) hoverKey=null; }
+  lastOK=base; polled=true; banner('');
+  applyFocus(); stats();
+}
+async function poll(){
+  if(!active||document.hidden) return;
+  try{
+    const r=await fetch(SAPI+'/api/sfo-live',{cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+    const j=await r.json(); if(!j||!Array.isArray(j.v)) throw new Error('bad');
+    if(active) ingest(j);
+  }catch(e){ if(active&&!polled) banner(e.message==='503'?'Waiting for the live aircraft feed to start…':'Couldn’t reach the air traffic feed. Retrying…'); }
+}
+const prj=r=>{   // dead-reckon from the last fix
+  const dt=Math.min(120,Math.max(0,(Date.now()-r.t0)/1000));
+  let la=r.la, lo=r.lo;
+  if(r.gs>2&&r.trk!=null){ const nm=r.gs*dt/3600; la+=nm*Math.cos(r.trk*R)/60; lo+=nm*Math.sin(r.trk*R)/(60*Math.cos(la*R)); }
+  return [la,lo];
+};
+function frame(){
+  if(!active){ raf=0; return; }
+  const k=1/S;
+  for(const r of recs.values()){
+    const [la,lo]=prj(r), [x,y]=px(la,lo); r.x=x; r.y=y;
+    const sc=(r.alt==='ground'?0.5:0.85)*k*1.15;
+    r.g.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)})`);
+    r.body.setAttribute('transform',`rotate(${r.trk==null?0:r.trk}) scale(${sc.toFixed(3)})`);
+    r.t.setAttribute('transform',`scale(${(k).toFixed(3)})`); r.t.style.display=(r.alt==='ground'&&S<1.6)?'none':''; 
+  }
+  updateTip();
+  const sec=Math.floor(Date.now()/1000); if(sec!==frame.sec){ frame.sec=sec; stats(); if(sel&&!card.hidden&&document.activeElement===document.body){ const sc=card.scrollTop; renderCard(); card.scrollTop=sc; } }
+  raf=requestAnimationFrame(frame);
+}
+function applyFocus(){
+  for(const r of recs.values()){ const on=!focus||r.cls===focus; r.g.style.opacity=on?1:.12; r.trail.style.opacity=on?.5:0; r.g.style.pointerEvents=on?'auto':'none'; }
+  chipsEl.querySelectorAll('.chip').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.c===focus));c.classList.toggle('dim',!!focus&&c.dataset.c!==focus);});
+}
+const chipsEl=document.getElementById('schips'), chipCount={};
+for(const k of CORDER){
+  const b=document.createElement('button'); b.className='chip'; b.setAttribute('aria-pressed','false'); b.dataset.c=k;
+  b.innerHTML=`<i style="background:${CLS[k].color}"></i><span><b>${CLS[k].name}</b> <small>${CLS[k].sub}</small></span><small data-c></small>`;
+  b.onclick=()=>{ focus=focus===k?null:k; applyFocus(); };
+  chipsEl.appendChild(b); chipCount[k]=b.querySelector('[data-c]');
+}
+function stats(){
+  const n={arr:0,dep:0,gnd:0,oth:0}; for(const r of recs.values()) n[r.cls]++;
+  for(const k of CORDER) chipCount[k].textContent=polled?n[k]:'';
+  const air=recs.size-n.gnd;
+  document.getElementById('scount').textContent=polled?air:'–';
+  const age=Math.round((Date.now()-lastOK)/1000), fresh=polled&&age<120, dot=document.getElementById('sdot');
+  dot.classList.toggle('off',!fresh);
+  document.getElementById('supd').textContent=!polled?'Connecting…':fresh?(VW()<=460?'Live':`Live · ${age}s ago`):(VW()<=460?'Stale':`Stale · ${age}s ago`);
+}
+
+/* ---------------------------------------------------------------- tooltip + detail card */
+const ftl=a=>a==='ground'?'On ground':a==null?'–':(a>=18000?'FL'+String(Math.round(a/100)).padStart(3,'0')+' · ':'')+fmtN(a)+' ft';
+const vrl=v=>v==null?'–':Math.abs(v)<100?'Level':(v>0?'▲ ':'▼ ')+fmtN(Math.abs(v))+' ft/min';
+const status=r=>{ const d=nmTo(r.la,r.lo).toFixed(1); return r.cls==='arr'?`Arriving · ${d} nm from SFO`:r.cls==='dep'?`Departing · ${d} nm from SFO`:r.cls==='gnd'?'On the ground':`${d} nm from SFO`; };
+const SQ={'7500':'Hijack','7600':'Radio failure','7700':'Emergency'};
+function tipHtml(r){
+  const c=CLS[r.cls];
+  return `<div class="t"><span class="sw" style="background:${c.color}"></span>${escA(r.call||r.reg||r.h.toUpperCase())}</div>`+
+    (r.desc||r.type?`<div class="r"><span>Aircraft</span><b>${escA(r.type||'')}</b></div>`:'')+
+    `<div class="r"><span>Altitude</span><b>${escA(ftl(r.alt))}</b></div>`+
+    `<div class="r"><span>Speed</span><b>${r.gs==null?'–':Math.round(r.gs)+' kt'}</b></div>`+
+    `<div class="r"><span>Heading</span><b>${r.trk==null?'–':Math.round(r.trk)+'°'}</b></div>`+
+    `<div class="r"><span>Vertical</span><b>${vrl(r.vr)}</b></div>`+
+    `<div class="r hint"><span>${escA(status(r))}</span></div>`;
+}
+function hoverAt(cx,cy){
+  if(!active) return;
+  const rc=svg.getBoundingClientRect(), s=Math.max(rc.width/vb.w,rc.height/vb.h), ox=(rc.width-vb.w*s)/2, oy=(rc.height-vb.h*s)/2;
+  let best=null,bd=18;
+  for(const r of recs.values()){ if(focus&&r.cls!==focus||r.x==null) continue; const d=Math.hypot(rc.left+ox+(r.x-vb.x)*s-cx, rc.top+oy+(r.y-vb.y)*s-cy); if(d<bd){bd=d;best=r.h;} }
+  hoverKey=best; svg.style.cursor=best?'pointer':'';
+}
+function updateTip(){
+  const r=active&&hoverKey?recs.get(hoverKey):null;
+  if(!r){ if(tipEl.__owner==='sfo'&&!tipEl.hidden) tipEl.hidden=true; return; }
+  const html=tipHtml(r); if(html!==tipCache||tipEl.__owner!=='sfo'){ tipEl.innerHTML=html; tipCache=html; }
+  tipEl.__owner='sfo'; tipEl.hidden=false;
+  const rc=svg.getBoundingClientRect(), s=Math.max(rc.width/vb.w,rc.height/vb.h), ox=(rc.width-vb.w*s)/2, oy=(rc.height-vb.h*s)/2;
+  let x=rc.left+ox+(r.x-vb.x)*s, y=rc.top+oy+(r.y-vb.y)*s;
+  const hw=tipEl.offsetWidth/2+8, below=y<tipEl.offsetHeight+120;
+  x-=document.body.getBoundingClientRect().left; x=Math.max(hw,Math.min(VW()-hw,x));
+  tipEl.style.left=x+'px'; tipEl.style.top=y+'px';
+  tipEl.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)'; tipEl.style.marginTop=below?'18px':'-18px';
+}
+function renderCard(){
+  const r=recs.get(sel); if(!r){ card.hidden=true; return; }
+  const c=CLS[r.cls], em=r.em||SQ[r.sq];
+  const row=(a,b)=>`<div class="dep"><span>${a}</span><b>${b}</b></div>`;
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>${escA(r.call||r.reg||r.h.toUpperCase())}</h2>`+
+    `<p class="sub addr-row">${escA(r.desc||r.type||'Unknown aircraft')}${r.reg?' · '+escA(r.reg):''}</p>`+
+    (em?`<div class="rec" style="color:#c0392b;font-size:14px">${escA(SQ[r.sq]||('Emergency: '+r.em))}</div>`:'')+
+    row('Status',escA(status(r)))+row('Altitude',escA(ftl(r.alt)))+row('Ground speed',r.gs==null?'–':Math.round(r.gs)+' kt')+row('Heading',r.trk==null?'–':Math.round(r.trk)+'°')+row('Vertical rate',vrl(r.vr))+row('Squawk',escA(r.sq||'–'))+
+    (r.call?`<p class="sub note"><a class="addr" href="https://www.flightaware.com/live/flight/${encodeURIComponent(r.call)}" target="_blank" rel="noopener">Flight details on FlightAware</a></p>`:'');
+  card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
+  card.hidden=false;
+}
+svg.addEventListener('click',()=>{ if(moved) return; sel=null; card.hidden=true; });
+
+window.SFO={
+  show(){ active=true; polled=polled&&Date.now()-lastOK<60000; if(!fitted) fit(); else setVB(); banner(''); frame.sec=0; if(!raf) raf=requestAnimationFrame(frame); poll(); clearInterval(pollTimer); pollTimer=setInterval(poll,5000); stats(); },
+  hide(){ active=false; hoverKey=null; if(tipEl.__owner==='sfo') tipEl.hidden=true; sel=null; card.hidden=true; clearInterval(pollTimer); pollTimer=0; }
+};
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&active){ poll(); if(!raf) raf=requestAnimationFrame(frame); } });
+})();
+
+
 /* ================================================================ tab switcher */
 (function(){
 'use strict';
-const TABS={bart:{title:'BART Live Map',h1:'Live System Map'},caltrain:{title:'Caltrain Live Map',h1:'Peninsula & South Bay'},amtrak:{title:'Amtrak Oakland–Bakersfield Map',h1:'Oakland ⇄ Bakersfield'}};
+const TABS={bart:{title:'BART Live Map',h1:'Live System Map'},caltrain:{title:'Caltrain Live Map',h1:'Peninsula & South Bay'},amtrak:{title:'Amtrak Oakland–Bakersfield Map',h1:'Oakland ⇄ Bakersfield'},sfo:{title:'SFO Air Traffic Map',h1:'SFO Air Traffic'}};
 function setTab(t,push){
   if(!TABS[t]) t='bart';
   const prev=document.body.dataset.tab;
@@ -1506,7 +1799,8 @@ function setTab(t,push){
   banner('');
   if(t==='caltrain') CT.show(); else CT.hide();
   if(t==='amtrak') AM.show(); else AM.hide();
-  if(t==='bart'){ setVB(); if(prev!=='bart') poll(); }
+  if(t==='sfo') SFO.show(); else SFO.hide();
+  if(t==='bart'){ setVB(); startBartLoop(); if(prev!=='bart') poll(); }
   if(push){ try{ history.replaceState(null,'','#'+t); }catch(e){} }
 }
 window.setTab=setTab;
