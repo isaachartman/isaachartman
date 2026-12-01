@@ -1,0 +1,1452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bay Maps</title>
+<meta name="description" content="Live maps of BART, Caltrain and Amtrak trains in the Bay Area.">
+<style>
+  :root{
+    --water:#cfe5f0; --land:#fbfaf6; --ink:#16212b; --muted:#5d6b77; --panel:#ffffff; --hair:#dfe5e9;
+    --bart:#0a6ebd; --bart-dark:#07416e; --ct:#b5121b; --am:#14405f; --hc:var(--bart);
+    --yellow:#ffd400; --red:#e8262c; --orange:#f58a1f; --green:#3fae49; --blue:#00a5e5; --grey:#8d9aa4;
+    font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  }
+  body[data-tab=caltrain]{--hc:var(--ct)}
+  body[data-tab=amtrak]{--hc:var(--am)}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;height:100dvh;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;background:var(--water);color:var(--ink);overflow:hidden}
+  /* wide screens: keep the app in a portrait-tablet column instead of stretching it */
+  html{background:#0f161c}
+  body{position:relative;max-width:820px;margin:0 auto;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 0 60px rgba(0,0,0,.5)}
+  header{position:absolute;inset:0 0 auto 0;height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:var(--hc);color:#fff;display:flex;align-items:center;gap:14px;padding:0 16px;z-index:5;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  .logo{font-weight:800;font-size:20px;letter-spacing:.04em;border:2.5px solid #fff;border-radius:6px;padding:1px 7px 0;line-height:1.15}
+  header h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
+  .spacer{flex:1}
+  .stat{font-size:12.5px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .stat b{font-size:15px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#7CFC9A;box-shadow:0 0 0 0 rgba(124,252,154,.7);animation:pulse 2s infinite}
+  .dot.off{background:#ffb4a8;animation:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(124,252,154,.7)}70%{box-shadow:0 0 0 8px rgba(124,252,154,0)}100%{box-shadow:0 0 0 0 rgba(124,252,154,0)}}
+  #chips,#cchips,#achips{position:absolute;top:calc(52px + env(safe-area-inset-top));left:0;right:0;z-index:4;display:flex;gap:8px;padding:10px 16px;overflow-x:auto;scrollbar-width:none}
+  #chips::-webkit-scrollbar,#cchips::-webkit-scrollbar,#achips::-webkit-scrollbar{display:none}
+  .chip{flex:none;display:flex;align-items:center;gap:8px;background:var(--panel);border:1.5px solid var(--hair);border-radius:999px;padding:6px 12px 6px 8px;font:inherit;font-size:12.5px;color:var(--ink);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .chip i{width:16px;height:16px;border-radius:50%;display:block;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+  .chip small{color:var(--muted);font-size:11.5px}
+  .chip[aria-pressed="true"]{border-color:var(--ink)}
+  .chip.dim{opacity:.45}
+  #map,#cmap,#amap{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+  #map.drag,#cmap.drag,#amap.drag{cursor:grabbing}
+  text{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;pointer-events:none}
+  .lbl{font-size:calc(var(--fs,11.5)*1px);font-weight:500;fill:#16212b;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:calc(var(--fs,11.5)*.28px);stroke-linejoin:round}
+  svg.lod .lbl:not(.term):not(.xfer){display:none}
+  .lbl.term{font-size:calc(var(--fs,11.5)*1.17px);font-weight:800;text-transform:uppercase;letter-spacing:.02em}
+  .lbl.xfer{font-weight:700}
+  .water-lbl{font-style:italic;fill:#6c97ad;font-size:15px;letter-spacing:.14em}
+  .pill{fill:#fff;stroke:#16212b;stroke-width:2.2;cursor:pointer}
+  .hit{fill:transparent;cursor:pointer}
+  .train{cursor:pointer}
+  .train .body{stroke:#fff;stroke-width:2;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))}
+  .train.sel .body{stroke:#16212b;stroke-width:2.5}
+  #tip,#card{position:absolute;z-index:6;background:var(--panel);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.22);font-size:12.5px}
+  #tip{pointer-events:none;padding:9px 11px;min-width:180px;max-width:240px;transform:translate(-50%,-100%);margin-top:-16px}
+  #tip .t{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px;margin-bottom:4px}
+  #tip .sw{width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+  #tip .r{display:flex;justify-content:space-between;gap:12px;color:var(--muted);line-height:1.5}
+  #tip .r b{color:var(--ink);font-weight:600}
+  #card{right:14px;bottom:14px;width:300px;max-height:56vh;overflow:auto;padding:12px 14px 10px}
+  #card h2{margin:0 24px 8px 0;font-size:15px}
+  #card .x{position:absolute;top:8px;right:8px;border:0;background:#eef2f4;border-radius:50%;width:26px;height:26px;font-size:16px;line-height:1;cursor:pointer;color:var(--ink)}
+  .dep{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--hair)}
+  .dep i{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+  .dep span{flex:1}
+  .dep b{font-variant-numeric:tabular-nums;text-align:right}
+  .dep em{font-style:normal;color:var(--muted);font-size:11.5px}
+  .none{color:var(--muted);padding:6px 0}
+  #card h3{margin:12px 0 2px;font-size:13px}
+  #card .sub{color:var(--muted);font-size:12px;margin:2px 0 8px}
+  #card .lab{display:block;font-size:12px;color:var(--muted);margin:2px 0 4px}
+  #card select{width:100%;font:inherit;font-size:14px;padding:9px 8px;border-radius:8px;border:1.5px solid var(--hair);background:var(--panel);color:var(--ink);margin-bottom:8px}
+  #card .rec{font-size:17px;margin:6px 0 0}
+  #card .swd{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);margin-right:7px;vertical-align:-1px}
+  .tiprow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0}
+  .tiprow>span{font-size:12.5px;white-space:nowrap}
+  .seg{display:flex;gap:4px;flex-wrap:wrap}
+  .seg button{font:inherit;font-size:13px;padding:7px 11px;border-radius:8px;border:1.5px solid var(--hair);background:var(--panel);color:var(--ink);cursor:pointer;min-height:36px}
+  .seg button[aria-pressed="true"]{background:var(--bart);border-color:var(--bart);color:#fff}
+  #zoom #zsync{display:flex;align-items:center;justify-content:center}
+  #zoom #zsync.on{color:#fff;background:var(--bart)}
+  .code{font:600 19px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;padding:11px 8px;background:#eef2f4;border-radius:8px;margin:6px 0 10px;text-align:center;user-select:all;-webkit-user-select:all}
+  .join{display:flex;gap:6px}
+  .join input{flex:1;min-width:0;font:inherit;font-size:14px;padding:9px 8px;border-radius:8px;border:1.5px solid var(--hair);background:var(--panel);color:var(--ink)}
+  .join button{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:1.5px solid var(--bart);background:var(--bart);color:#fff;cursor:pointer;min-height:38px}
+  .seg .clr{border-color:transparent;color:var(--muted);background:transparent;text-decoration:underline}
+  #zoom,#czoom,#azoom{position:absolute;left:14px;bottom:14px;z-index:5;display:flex;flex-direction:column;gap:6px}
+  #zoom button,#czoom button,#azoom button{width:38px;height:38px;border-radius:9px;border:0;background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:20px;color:var(--ink);cursor:pointer}
+  #banner{position:absolute;left:50%;top:112px;transform:translateX(-50%);z-index:5;background:#fff3cd;color:#664d03;border-radius:8px;padding:8px 14px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;text-align:center}
+  /* tabs */
+  #tabs{display:flex;gap:3px;background:rgba(0,0,0,.2);border-radius:11px;padding:3px;flex:none}
+  #tabs button{font:inherit;font-weight:700;font-size:14px;letter-spacing:.03em;color:#fff;background:transparent;border:0;border-radius:8px;padding:0 13px;min-height:34px;cursor:pointer}
+  #tabs button[aria-selected="true"]{background:#fff;color:var(--hc)}
+  #tabs button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+  body:not([data-tab=bart]) .b-only,body:not([data-tab=caltrain]) .c-only,body:not([data-tab=amtrak]) .a-only{display:none}
+  body:not([data-tab=bart]) :is(#map,#chips,#zoom),body:not([data-tab=caltrain]) :is(#cmap,#cchips,#czoom),body:not([data-tab=amtrak]) :is(#amap,#achips,#azoom){display:none}
+  .clbl{font-size:calc(var(--cfs,11.5)*1px);font-weight:500;fill:#16212b;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:calc(var(--cfs,11.5)*.28px);stroke-linejoin:round}
+  .clbl.term{font-size:calc(var(--cfs,11.5)*1.17px);font-weight:800;text-transform:uppercase;letter-spacing:.02em}
+  .clbl.major{font-weight:700}
+  .clbl.off{fill:#8a96a0;font-weight:400}
+  svg.lod .clbl:not(.major){display:none}
+  #cmap .pill.off{fill:#eef1f3;stroke:#98a4ad}
+  .trs .r{display:flex;justify-content:space-between;gap:12px;color:var(--muted);line-height:1.6}
+  .trs .r b{color:var(--ink);font-weight:600;text-align:right}
+  #card .stops{margin-top:2px}
+  #card .stops .dep b{font-weight:600;font-size:12.5px}
+  #card .note{margin-top:10px;font-size:11.5px}
+  @media (max-width:640px){
+    header{height:calc(46px + env(safe-area-inset-top));gap:10px;padding-left:12px;padding-right:12px}
+    header h1,.stat .lbl-txt{display:none}
+    #tabs button{font-size:13px;padding:0 10px;min-height:32px}
+    #chips,#cchips,#achips{top:calc(46px + env(safe-area-inset-top));padding:8px 12px;gap:6px}
+    .chip{padding:7px 11px 7px 7px;font-size:13px}
+    .chip span small{display:none}
+    #card{left:10px;right:10px;width:auto;bottom:calc(10px + env(safe-area-inset-bottom));max-height:46vh}
+    #zoom,#czoom,#azoom{bottom:calc(14px + env(safe-area-inset-bottom))}
+    #zoom button,#czoom button,#azoom button{width:44px;height:44px}
+    #tip{font-size:13px}
+    #banner{top:calc(104px + env(safe-area-inset-top));width:calc(100% - 24px)}
+  }
+  @media (prefers-reduced-motion:reduce){.dot{animation:none}}
+</style>
+</head>
+<body data-tab="bart">
+<header>
+  <nav id="tabs" role="tablist" aria-label="Transit system">
+    <button role="tab" id="tab-bart" data-tab="bart" aria-selected="true">BART</button>
+    <button role="tab" id="tab-caltrain" data-tab="caltrain" aria-selected="false">Caltrain</button>
+    <button role="tab" id="tab-amtrak" data-tab="amtrak" aria-selected="false">Amtrak</button>
+  </nav>
+  <h1 id="h1">Live System Map</h1>
+  <div class="spacer"></div>
+  <div class="stat b-only"><b id="count">–</b> <span class="lbl-txt">trains running</span><span style="display:none" class="mob-t">trains</span></div>
+  <div class="stat b-only"><span class="dot" id="dot"></span><span id="upd">Connecting…</span></div>
+  <div class="stat c-only"><b id="ccount">–</b> <span class="lbl-txt">trains running</span></div>
+  <div class="stat c-only"><span class="dot" id="cdot" style="background:#ffd36b;animation:none"></span><span id="cupd">Scheduled</span></div>
+  <div class="stat a-only"><b id="acount">–</b> <span class="lbl-txt">trains running</span></div>
+  <div class="stat a-only"><span class="dot" id="adot" style="background:#ffd36b;animation:none"></span><span id="aupd">Scheduled</span></div>
+</header>
+<div id="chips" role="group" aria-label="Filter by line"></div>
+<div id="banner"></div>
+<svg id="map" viewBox="0 0 1100 1100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live BART system map"></svg>
+<div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zrst" aria-label="Reset view" style="font-size:15px">⌂</button><button id="zsync" aria-label="Sync tips across devices"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.2L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.2L21 16"/><path d="M21 21v-5h-5"/></svg></button></div>
+<div id="cchips" role="group" aria-label="Filter by service"></div>
+<svg id="cmap" viewBox="0 0 1100 1100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Caltrain schedule map"></svg>
+<div id="czoom"><button id="czin" aria-label="Zoom in">+</button><button id="czout" aria-label="Zoom out">−</button><button id="czrst" aria-label="Reset view" style="font-size:15px">⌂</button></div>
+<div id="achips" role="group" aria-label="Filter by direction"></div>
+<svg id="amap" viewBox="0 0 1100 1100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Amtrak schedule map, Oakland to Bakersfield"></svg>
+<div id="azoom"><button id="azin" aria-label="Zoom in">+</button><button id="azout" aria-label="Zoom out">−</button><button id="azrst" aria-label="Reset view" style="font-size:15px">⌂</button></div>
+<div id="tip" hidden></div>
+<div id="card" hidden></div>
+
+<script>
+'use strict';
+const API='https://bart-live-map.isaac-hartman.workers.dev';   // live data + tips sync are served from the map's own Worker
+const VW=()=>document.body.clientWidth;   // width of the app column (the page is capped at tablet width)
+/* ---------------------------------------------------------------- data */
+const API_KEY = 'MW9S-E7SL-26DU-VV8V';           // BART's published public demo key
+const ETD_URL = `https://api.bart.gov/api/etd.aspx?cmd=etd&orig=ALL&key=${API_KEY}&json=y`;
+const POLL_MS = 15000;
+const PITCH = 6.2, LW = 5.4;
+
+const LINES = {
+  YELLOW:{name:'Yellow', color:'#ffd400', ink:'#16212b', ends:'Antioch ⇄ SFO / Millbrae'},
+  RED:   {name:'Red',    color:'#e8262c', ink:'#fff',    ends:'Richmond ⇄ SFO / Millbrae'},
+  ORANGE:{name:'Orange', color:'#f58a1f', ink:'#16212b', ends:'Richmond ⇄ Berryessa'},
+  GREEN: {name:'Green',  color:'#3fae49', ink:'#fff',    ends:'Berryessa ⇄ Daly City'},
+  BLUE:  {name:'Blue',   color:'#00a5e5', ink:'#fff',    ends:'Dublin/Pleasanton ⇄ Daly City'},
+  GREY:  {name:'OAK Connector', color:'#8d9aa4', ink:'#fff', ends:'Coliseum ⇄ Oakland Airport', noLive:true},
+};
+const RANK = ['YELLOW','RED','ORANGE','GREEN','BLUE','GREY'];
+
+// abbr, name, lat, lon, x, y, label placement
+const ST = {};
+[
+ ['MLBR','Millbrae',37.600271,-122.386702,215,990,'r'],
+ ['SFIA','SFO Airport',37.615966,-122.392409,215,935,'r'],
+ ['SBRN','San Bruno',37.637761,-122.416287,160,860,'r'],
+ ['SSAN','South San Francisco',37.664245,-122.443960,160,815,'r'],
+ ['COLM','Colma',37.684638,-122.466233,160,770,'r'],
+ ['DALY','Daly City',37.706121,-122.469081,160,720,'r'],
+ ['BALB','Balboa Park',37.721585,-122.447506,160,670,'r'],
+ ['GLEN','Glen Park',37.733064,-122.433817,160,630,'r'],
+ ['24TH','24th St. Mission',37.752470,-122.418143,160,590,'r'],
+ ['16TH','16th St. Mission',37.765062,-122.419694,160,550,'r'],
+ ['CIVC','Civic Center / UN Plaza',37.779732,-122.414123,160,510,'r'],
+ ['POWL','Powell St.',37.784471,-122.407974,190,480,'r'],
+ ['MONT','Montgomery St.',37.789405,-122.401066,220,450,'r'],
+ ['EMBR','Embarcadero',37.792874,-122.397020,250,420,'t'],
+ ['WOAK','West Oakland',37.804872,-122.295140,440,420,'bl'],
+ ['12TH','12th St. Oakland City Center',37.803768,-122.271450,520,380,'r'],
+ ['19TH','19th St. Oakland',37.808350,-122.268602,520,345,'r'],
+ ['MCAR','MacArthur',37.829065,-122.267040,520,305,'l'],
+ ['ASHB','Ashby',37.852803,-122.270062,520,270,'l'],
+ ['DBRK','Downtown Berkeley',37.870104,-122.268133,520,235,'l'],
+ ['NBRK','North Berkeley',37.873967,-122.283440,520,200,'l'],
+ ['PLZA','El Cerrito Plaza',37.902632,-122.298904,495,175,'l'],
+ ['DELN','El Cerrito del Norte',37.925086,-122.316794,470,150,'l'],
+ ['RICH','Richmond',37.936853,-122.353099,470,95,'l'],
+ ['ROCK','Rockridge',37.844702,-122.251371,560,265,'rb'],
+ ['ORIN','Orinda',37.878361,-122.183791,640,235,'d'],
+ ['LAFY','Lafayette',37.893176,-122.124630,705,235,'d'],
+ ['WCRK','Walnut Creek',37.905522,-122.067527,770,235,'d'],
+ ['PHIL','Pleasant Hill / Contra Costa Ctr.',37.928468,-122.056012,835,235,'d'],
+ ['CONC','Concord',37.973737,-122.029095,875,195,'r'],
+ ['NCON','North Concord / Martinez',38.003193,-122.024653,875,155,'r'],
+ ['PITT','Pittsburg / Bay Point',38.018914,-121.945154,875,115,'l'],
+ ['PCTR','Pittsburg Center',38.016941,-121.889457,960,85,'t'],
+ ['ANTC','Antioch',37.995388,-121.780420,1035,85,'b'],
+ ['LAKE','Lake Merritt',37.797027,-122.265180,520,420,'b'],
+ ['FTVL','Fruitvale',37.774836,-122.224175,585,460,'r'],
+ ['COLS','Coliseum',37.753661,-122.196869,625,500,'r'],
+ ['SANL','San Leandro',37.721947,-122.160844,665,540,'r'],
+ ['BAYF','Bay Fair',37.696924,-122.126514,705,580,'bl'],
+ ['CAST','Castro Valley',37.690746,-122.075602,790,580,'u'],
+ ['WDUB','West Dublin / Pleasanton',37.699756,-121.928240,870,580,'u'],
+ ['DUBL','Dublin / Pleasanton',37.701687,-121.899179,950,580,'r'],
+ ['HAYW','Hayward',37.669723,-122.087018,705,640,'r'],
+ ['SHAY','South Hayward',37.634375,-122.057189,705,695,'r'],
+ ['UCTY','Union City',37.590630,-122.017388,705,750,'r'],
+ ['FRMT','Fremont',37.557465,-121.976608,705,805,'r'],
+ ['WARM','Warm Springs / South Fremont',37.502171,-121.939313,745,845,'r'],
+ ['MLPT','Milpitas',37.410277,-121.891081,745,935,'r'],
+ ['BERY','Berryessa / North San Jose',37.368473,-121.874681,745,1020,'r'],
+ ['OAKL','Oakland Airport (OAK)',37.713238,-122.212191,625,575,'l'],
+].forEach(([a,name,lat,lon,x,y,lbl])=>ST[a]={a,name,lat,lon,x,y,lbl});
+
+// ordered station lists (list order = direction of "+1")
+const LIST = {
+  YELLOW:'MLBR SFIA SBRN SSAN COLM DALY BALB GLEN 24TH 16TH CIVC POWL MONT EMBR WOAK 12TH 19TH MCAR ROCK ORIN LAFY WCRK PHIL CONC NCON PITT PCTR ANTC',
+  RED:   'MLBR SFIA SBRN SSAN COLM DALY BALB GLEN 24TH 16TH CIVC POWL MONT EMBR WOAK 12TH 19TH MCAR ASHB DBRK NBRK PLZA DELN RICH',
+  BLUE:  'DALY BALB GLEN 24TH 16TH CIVC POWL MONT EMBR WOAK LAKE FTVL COLS SANL BAYF CAST WDUB DUBL',
+  GREEN: 'DALY BALB GLEN 24TH 16TH CIVC POWL MONT EMBR WOAK LAKE FTVL COLS SANL BAYF HAYW SHAY UCTY FRMT WARM MLPT BERY',
+  ORANGE:'RICH DELN PLZA NBRK DBRK ASHB MCAR 19TH 12TH LAKE FTVL COLS SANL BAYF HAYW SHAY UCTY FRMT WARM MLPT BERY',
+  GREY:  'COLS OAKL',
+};
+for (const k in LIST) LIST[k] = LIST[k].split(' ');
+
+// bends that aren't implied by the station coordinates
+const VIA = {};
+function via(a,b,pts){ VIA[a+'-'+b]=pts; VIA[b+'-'+a]=pts.slice().reverse(); }
+via('SBRN','SFIA',[[160,880]]);
+via('WOAK','12TH',[[480,380]]);
+via('LAKE','FTVL',[[545,420]]);
+via('ROCK','ORIN',[[590,235]]);
+via('PHIL','CONC',[[835,235]]);
+via('PITT','PCTR',[[905,85]]);
+
+/* ---------------------------------------------------------------- geometry */
+const SEG = {};              // canonical "A-B" -> {a,b,pts,lines[],len}
+const segOf = {};            // any "A-B" (either order) -> {seg, fwd}
+for (const L of RANK) {
+  const l = LIST[L];
+  for (let i=0;i<l.length-1;i++){
+    const a=l[i], b=l[i+1], f=a+'-'+b, r=b+'-'+a;
+    let s = SEG[f] || SEG[r];
+    if(!s){
+      const mid = VIA[f]||[];
+      s = SEG[f] = {a,b,pts:[[ST[a].x,ST[a].y],...mid,[ST[b].x,ST[b].y]],lines:[]};
+    }
+    if(!s.lines.includes(L)) s.lines.push(L);
+  }
+}
+for (const k in SEG){ const s=SEG[k]; s.lines.sort((x,y)=>RANK.indexOf(x)-RANK.indexOf(y)); segOf[s.a+'-'+s.b]={seg:s,fwd:true}; segOf[s.b+'-'+s.a]={seg:s,fwd:false}; }
+
+function offsetPoly(pts,o){
+  if(!o) return pts.map(p=>p.slice());
+  const n=pts.length, nrm=[];
+  for(let i=0;i<n-1;i++){const dx=pts[i+1][0]-pts[i][0],dy=pts[i+1][1]-pts[i][1],d=Math.hypot(dx,dy)||1;nrm.push([-dy/d,dx/d]);}
+  return pts.map((p,i)=>{
+    if(i===0) return [p[0]+nrm[0][0]*o,p[1]+nrm[0][1]*o];
+    if(i===n-1) return [p[0]+nrm[n-2][0]*o,p[1]+nrm[n-2][1]*o];
+    const a=nrm[i-1],b=nrm[i],mx=a[0]+b[0],my=a[1]+b[1],k=1+a[0]*b[0]+a[1]*b[1];
+    return [p[0]+mx*o/k,p[1]+my*o/k];
+  });
+}
+function polyLen(p){let t=0;for(let i=0;i<p.length-1;i++)t+=Math.hypot(p[i+1][0]-p[i][0],p[i+1][1]-p[i][1]);return t;}
+function polyAt(p,f){
+  const total=polyLen(p);let d=Math.max(0,Math.min(1,f))*total;
+  for(let i=0;i<p.length-1;i++){
+    const l=Math.hypot(p[i+1][0]-p[i][0],p[i+1][1]-p[i][1]);
+    if(d<=l||i===p.length-2){const t=l?d/l:0;return{x:p[i][0]+(p[i+1][0]-p[i][0])*t,y:p[i][1]+(p[i+1][1]-p[i][1])*t,ang:Math.atan2(p[i+1][1]-p[i][1],p[i+1][0]-p[i][0])*180/Math.PI};}
+    d-=l;
+  }
+}
+const polyCache={};
+function linePoly(a,b,L){            // offset polyline for line L travelling a -> b
+  const key=a+'-'+b+'|'+L; if(polyCache[key]) return polyCache[key];
+  const {seg,fwd}=segOf[a+'-'+b], n=seg.lines.length, k=seg.lines.indexOf(L);
+  let p=offsetPoly(seg.pts,(k-(n-1)/2)*PITCH);
+  if(!fwd) p=p.slice().reverse();
+  return polyCache[key]=p;
+}
+
+/* travel-time model (minutes) from great-circle distance */
+function km(a,b){const R=6371,r=Math.PI/180,A=ST[a],B=ST[b];
+  const dLat=(B.lat-A.lat)*r,dLon=(B.lon-A.lon)*r;
+  const h=Math.sin(dLat/2)**2+Math.cos(A.lat*r)*Math.cos(B.lat*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));}
+const CUM={};
+for(const L in LIST){const l=LIST[L];CUM[L]=[0];for(let i=1;i<l.length;i++)CUM[L].push(CUM[L][i-1]+0.9+km(l[i-1],l[i])/1.55);}
+
+/* ---------------------------------------------------------------- draw base map */
+const NS='http://www.w3.org/2000/svg', svg=document.getElementById('map');
+const el=(tag,attrs={},parent)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;};
+const bg=el('g',{},svg), gLines=el('g',{},svg), gPills=el('g',{},svg), gLabels=el('g',{},svg), gTrains=el('g',{},svg);
+
+el('rect',{x:-3000,y:-3000,width:7200,height:7200,fill:'#cfe5f0'},bg);
+const land='#fbfaf6', edge='#b9c6cf';
+const west=[ // Marin
+ 'M-3000,-3000 L300,-3000 L300,0 L285,120 L265,230 L255,300 L215,325 L130,335 L-3000,335 Z',
+ // San Francisco + peninsula
+ 'M100,385 L215,372 L262,395 L272,425 L262,470 L245,530 L240,620 L245,720 L250,810 L262,880 L266,935 L258,1000 L246,1060 L246,3000 L-3000,3000 L-3000,430 L90,430 Z'];
+west.forEach(d=>el('path',{d,fill:land,stroke:edge,'stroke-width':1.5,'stroke-linejoin':'round'},bg));
+el('path',{d:'M440,-3000 L440,60 L448,120 L440,170 L438,240 L430,300 L420,380 L425,410 L432,440 L470,466 L520,492 L568,530 L596,566 L612,600 L645,606 L668,626 L679,690 L691,740 L696,800 L716,860 L731,930 L741,1000 L745,1060 L745,3000 L4200,3000 L4200,-3000 Z',fill:land,stroke:edge,'stroke-width':1.5,'stroke-linejoin':'round'},bg);
+[['Pacific Ocean',46,690,-90],['San Francisco Bay',450,700,0],['San Pablo Bay',360,70,0]].forEach(([t,x,y,r])=>{
+  const e=el('text',{class:'water-lbl',x:0,y:0,'text-anchor':'middle',transform:`translate(${x},${y}) rotate(${r})`},bg);e.textContent=t;});
+
+// lines
+const lineEls={};
+for(const k in SEG){
+  const s=SEG[k], n=s.lines.length;
+  s.lines.forEach((L,i)=>{
+    const p=offsetPoly(s.pts,(i-(n-1)/2)*PITCH);
+    const pl=el('polyline',{points:p.map(q=>q.map(v=>v.toFixed(1)).join(',')).join(' '),fill:'none',stroke:LINES[L].color,'stroke-width':LW,'stroke-linecap':'butt','stroke-linejoin':'round','data-line':L},gLines);
+    (lineEls[L]=lineEls[L]||[]).push(pl);
+  });
+}
+// station pills
+const adj={};
+for(const k in SEG){const s=SEG[k],n=s.lines.length,p=s.pts;
+  const t0=Math.atan2(p[1][1]-p[0][1],p[1][0]-p[0][0]), t1=Math.atan2(p[p.length-1][1]-p[p.length-2][1],p[p.length-1][0]-p[p.length-2][0]);
+  [[s.a,t0],[s.b,t1]].forEach(([st,t])=>{ if(!adj[st]||adj[st].n<n) adj[st]={n,t}; });}
+const terms=new Set(Object.values(LIST).flatMap(l=>[l[0],l[l.length-1]]));
+const lineCount={};for(const L in LIST)LIST[L].forEach(s=>(lineCount[s]=lineCount[s]||new Set()).add(L));
+for(const a in ST){
+  const s=ST[a],{n,t}=adj[a], H=Math.max(11,n*PITCH+5), W=11;
+  const g=el('g',{transform:`translate(${s.x},${s.y}) rotate(${t*180/Math.PI})`,'data-st':a},gPills);
+  el('rect',{class:'pill',x:-W/2,y:-H/2,width:W,height:H,rx:W/2},g);
+  el('rect',{class:'hit',x:-22,y:-Math.max(22,H/2+8),width:44,height:Math.max(44,H+16)},g);
+  g.addEventListener('click',e=>{ e.stopPropagation(); if(!moved) openCard(a); });
+  s.n=n;
+  // label
+  const off=12+n*3.1, isT=terms.has(a), isX=['MCAR','12TH','LAKE','BAYF','COLS','DALY','WOAK','EMBR'].includes(a);   // interchanges + downtown anchor: stay labelled when zoomed out
+  const side=s.lbl[0], cls='lbl'+(isT?' term':isX?' xfer':'');
+  const mk=(x,y,anchor,rot)=>{const e=el('text',{class:cls,x:0,y:0,'text-anchor':anchor,transform:`translate(${x},${y})${rot?` rotate(${rot})`:''}`},gLabels);e.textContent=s.name;return e;};
+  if(side==='r') mk(s.x+off,s.y+4,'start');
+  else if(side==='l') mk(s.x-off,s.y+4,'end');
+  else if(side==='t') mk(s.x,s.y-off-2,'middle');
+  else if(side==='b'&&s.lbl==='bl') mk(s.x-10,s.y+off+10,'end');
+  else if(side==='b') mk(s.x,s.y+off+11,'middle');
+  else if(side==='u') mk(s.x+4,s.y-off+2,'start',-40);
+  else if(side==='d') mk(s.x+2,s.y+off+4,'start',40);
+}
+// rockridge: place label right & slightly below the diagonal
+// (handled by 'rb' -> falls to 'r' branch above since side==='r')
+
+/* ---------------------------------------------------------------- viewport: pan / zoom */
+const HOME={x:-40,y:20,w:1180,h:1080};
+let vb={...HOME}, moved=false, homeVB={x:0,y:0,w:1e9,h:1e9};   // zoom-out stops at the home view
+const fitHome=()=>{ // fit the whole map into the area below the header + chips
+  const phone=VW()<700, top=phone?100:108;
+  // phones start on the Bay Area core (SF → Oakland → Fremont) at a readable zoom; everything else is a pan away
+  const W=phone?760:HOME.w, H=HOME.h, x0=phone?60:HOME.x;
+  const s=Math.min(VW()/W,(innerHeight-top-8)/H);
+  const w=VW()/s, h=innerHeight/s;
+  // nudge the map left (so the east end isn't clipped) and down, centred in the free height
+  const dx=phone?20:70, dy=Math.max(0,((innerHeight-top-8)/s-H)/2);   // phones only get a small left nudge: the west side (SF) is already near the edge
+  const up=80/s;   // then lift the map 80px
+  vb={x:x0+dx+W/2-w/2,y:HOME.y-top/s-dy+up,w,h}; homeVB={...vb};
+  setVB();
+};
+let S=1;
+function setVB(){
+  svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const r=svg.getBoundingClientRect(); S=Math.max(r.width/vb.w,r.height/vb.h)||1;
+  svg.style.setProperty('--fs',Math.min(24,Math.max(11.5,9.5/S)).toFixed(1));   // labels never shrink below ~9.5px on screen
+  svg.classList.toggle('lod',S<0.62);                                           // zoomed far out: only terminals + interchanges
+}
+function zoomAt(cx,cy,k){ // cx,cy in client px
+  const r=svg.getBoundingClientRect();
+  const s=Math.max(r.width/vb.w,r.height/vb.h);              // meet scale
+  const ox=(r.width-vb.w*s)/2, oy=(r.height-vb.h*s)/2;
+  const mx=vb.x+(cx-r.left-ox)/s, my=vb.y+(cy-r.top-oy)/s;
+  const nw=Math.min(homeVB.w,Math.max(260,vb.w*k)), f=nw/vb.w;
+  vb={x:mx-(mx-vb.x)*f,y:my-(my-vb.y)*f,w:nw,h:vb.h*f}; if(nw>=homeVB.w-0.01) vb={...homeVB}; setVB();
+}
+const ptrs=new Map(); let lastPinch=0;
+svg.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;svg.setPointerCapture?.(e.pointerId);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];lastPinch=Math.hypot(a.x-b.x,a.y-b.y);} });
+svg.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId); if(!p) return;
+  const dx=e.clientX-p.x, dy=e.clientY-p.y;
+  if(ptrs.size===1){
+    if(!moved && Math.hypot(dx,dy)<4) return;
+    moved=true; svg.classList.add('drag');
+    const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+    vb.x-=dx/s; vb.y-=dy/s; p.x=e.clientX;p.y=e.clientY; setVB();
+  } else if(ptrs.size===2){
+    p.x=e.clientX;p.y=e.clientY; const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(lastPinch){zoomAt((a.x+b.x)/2,(a.y+b.y)/2,lastPinch/d);} lastPinch=d; moved=true;
+  }
+});
+const endPtr=e=>{ptrs.delete(e.pointerId);lastPinch=0;svg.classList.remove('drag');setTimeout(()=>moved=false,0);};
+svg.addEventListener('pointerup',endPtr);svg.addEventListener('pointercancel',endPtr);
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0015));},{passive:false});
+const mid=()=>{ const r=svg.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; };
+document.getElementById('zin').onclick=()=>zoomAt(...mid(),0.75);
+document.getElementById('zout').onclick=()=>zoomAt(...mid(),1.33);
+document.getElementById('zrst').onclick=fitHome;
+addEventListener('resize',fitHome); fitHome();
+
+/* ---------------------------------------------------------------- filter chips */
+const chipsEl=document.getElementById('chips'); let focusLine=null;
+const chipCount={};
+for(const L of RANK){
+  const b=document.createElement('button'); b.className='chip'; b.setAttribute('aria-pressed','false');
+  b.innerHTML=`<i style="background:${LINES[L].color}"></i><span><b>${LINES[L].name}</b> <small>${LINES[L].ends}</small></span><small data-c="${L}"></small>`;
+  b.onclick=()=>{focusLine=focusLine===L?null:L;applyFocus();};
+  b.dataset.line=L; chipsEl.appendChild(b); chipCount[L]=b.querySelector('[data-c]');
+}
+function applyFocus(){
+  document.querySelectorAll('.chip').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.line===focusLine));c.classList.toggle('dim',!!focusLine&&c.dataset.line!==focusLine);});
+  for(const L in lineEls) lineEls[L].forEach(p=>p.style.opacity=(!focusLine||focusLine===L)?1:.16);
+  trains.forEach(t=>t.g.style.opacity=(!focusLine||focusLine===t.line)?1:.12);
+}
+
+/* ---------------------------------------------------------------- live data */
+const arr=x=>x==null?[]:Array.isArray(x)?x:[x];
+let trains=new Map(), nextId=1, stationETD={}, lastFetch=0, apiTime='';
+
+function ingest(root){
+  const now=performance.now();
+  const groups={};                                   // "COLOR|dir" -> records
+  stationETD={};
+  for(const s of arr(root.station)){
+    stationETD[s.abbr]=arr(s.etd).map(e=>({dest:e.destination,abbr:e.abbreviation,est:arr(e.estimate)}));
+    for(const e of arr(s.etd)){
+      for(const x of arr(e.estimate)){
+        let L=String(x.color||'').toUpperCase(); if(L==='GRAY')L='GREY';
+        const list=LIST[L]; if(!list||LINES[L].noLive) continue;
+        const i=list.indexOf(s.abbr), j=list.indexOf(e.abbreviation);
+        if(i<0||j<0||i===j) continue;
+        const dir=j>i?1:-1, m=x.minutes==='Leaving'?0:parseFloat(x.minutes);
+        if(!isFinite(m)) continue;
+        const cum=CUM[L], n=list.length;
+        let u=null,cap=null;
+        if(dir===1){
+          if(i===0){ if(m<=4){u=0;cap=0;} }
+          else if(m<=cum[i]-cum[i-1]+1){u=Math.max(cum[i-1],cum[i]-m);cap=cum[i];}
+        } else {
+          if(i===n-1){ if(m<=4){u=cum[n-1];cap=cum[n-1];} }
+          else if(m<=cum[i+1]-cum[i]+1){u=Math.min(cum[i+1],cum[i]+m);cap=cum[i];}
+        }
+        if(u==null) continue;
+        (groups[L+'|'+dir]=groups[L+'|'+dir]||[]).push({L,dir,u,cap,m,i,st:s.abbr,dest:e.destination,destAbbr:e.abbreviation,len:x.length,delay:+x.delay||0,rawm:m,dn:x.direction||''});
+      }
+    }
+  }
+  // de-duplicate the same train reported from two stations
+  const fresh=[];
+  for(const key in groups){
+    const g=groups[key].sort((a,b)=>a.u-b.u), out=[];
+    for(const r of g){
+      const last=out[out.length-1];
+      if(last && Math.abs(last.u-r.u)<1.0){ if(r.m<last.m) out[out.length-1]=r; }
+      else out.push(r);
+    }
+    fresh.push(...out);
+  }
+  // carry identity across polls so markers glide instead of teleporting
+  const old=[...trains.values()], used=new Set(), next=new Map();
+  for(const r of fresh){
+    let best=null,bd=2.5;
+    for(const o of old){ if(used.has(o)||o.line!==r.L||o.dir!==r.dir) continue;
+      const d=Math.abs(o.disp-r.u); if(d<bd){bd=d;best=o;} }
+    let t=best;
+    if(t){used.add(t);}
+    else{ t={id:nextId++,line:r.L,dir:r.dir,disp:r.u,g:makeTrain(r.L)}; }
+    Object.assign(t,{u0:r.u,cap:r.cap,t0:now,info:r});
+    next.set(t.id,t);
+  }
+  old.forEach(o=>{ if(!used.has(o)) o.g.remove(); if(selTrain===o.id&&!used.has(o)){ closeTip(); card.hidden=true; } });
+  trains=next;
+  // stats
+  const per={};trains.forEach(t=>per[t.line]=(per[t.line]||0)+1);
+  for(const L of RANK) chipCount[L].textContent=LINES[L].noLive?'':(per[L]||0);
+  document.getElementById('count').textContent=trains.size;
+  apiTime=`${root.time||''}`; lastFetch=now;
+  applyFocus();
+  if(!trains.size) banner('No trains are currently reporting — BART may be outside service hours.'); else banner('');
+  if(selStation) renderCard();
+  else if(selTrain && document.activeElement?.id!=='dest') renderTrainCard();
+}
+function makeTrain(L){
+  const g=el('g',{class:'train'},gTrains), c=LINES[L];
+  el('rect',{class:'body',x:-10,y:-5.5,width:20,height:11,rx:5.5,fill:c.color},g);
+  el('path',{d:'M-2.5,-3.2 L2.5,0 L-2.5,3.2',fill:'none',stroke:c.ink,'stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round'},g);
+  el('rect',{x:-16,y:-14,width:32,height:28,fill:'transparent'},g);
+  g.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse'){hoverTrain=g.__t;showTip();} });
+  g.addEventListener('pointerleave',()=>{hoverTrain=null;showTip();});
+  g.addEventListener('click',e=>{ if(moved) return; e.stopPropagation(); selTrain=g.__t&&g.__t.id; selStation=null; showTip(); renderTrainCard(); });
+  return g;
+}
+function banner(t){const b=document.getElementById('banner');b.textContent=t;b.style.display=t?'block':'none';}
+
+async function poll(){
+  const dot=document.getElementById('dot'),upd=document.getElementById('upd');
+  try{
+    const r=await fetch(ETD_URL,{cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+    const j=await r.json(); ingest(j.root);
+    dot.classList.remove('off'); banner(trains.size?'':document.getElementById('banner').textContent);
+  }catch(err){
+    dot.classList.add('off'); upd.textContent='Offline — retrying'; console.warn(err);
+    if(!trains.size) banner('Couldn’t reach the BART API. Retrying…');
+  }
+}
+setInterval(()=>{ if(!document.hidden&&document.body.dataset.tab==='bart') poll(); },POLL_MS);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&document.body.dataset.tab==='bart') poll(); });
+setInterval(()=>{ // "updated Ns ago"
+  if(!lastFetch||document.getElementById('dot').classList.contains('off')) return;
+  const s=Math.round((performance.now()-lastFetch)/1000);
+  document.getElementById('upd').textContent=VW()<=460?`Live · ${s}s ago`:`Live · ${apiTime.replace(/ P[SD]T$/,'')} · ${s}s ago`;
+},1000);
+
+/* ---------------------------------------------------------------- animation */
+const trainPos=t=>{ // current xy + heading for a train
+  const l=LIST[t.line], cum=CUM[t.line];
+  let u=t.disp; u=Math.max(0,Math.min(cum[cum.length-1],u));
+  let k=0; while(k<l.length-2 && u>cum[k+1]) k++;
+  const f=(u-cum[k])/((cum[k+1]-cum[k])||1);
+  const p=linePoly(l[k],l[k+1],t.line), pt=polyAt(p,f);
+  return {x:pt.x,y:pt.y,ang:pt.ang+(t.dir<0?180:0)};
+};
+let hoverTrain=null, selTrain=null, selStation=null;
+function frame(now){
+  trains.forEach(t=>{
+    const el_=(now-t.t0)/60000;
+    let target=t.u0+t.dir*el_;                    // keep moving at 1 min / min …
+    target = t.dir>0 ? Math.min(target,Math.max(t.cap,t.u0)) : Math.max(target,Math.min(t.cap,t.u0)); // … but wait at the next station
+    const d=target-t.disp;
+    t.disp = Math.abs(d)>3 ? target : t.disp+d*0.06;
+    const p=trainPos(t); t.x=p.x;t.y=p.y;
+    const ts=Math.min(2.2,Math.max(1,0.8/S));
+    t.g.setAttribute('transform',`translate(${p.x.toFixed(1)},${p.y.toFixed(1)}) rotate(${p.ang.toFixed(0)}) scale(${ts.toFixed(2)})`);
+    t.g.__t=t; t.g.classList.toggle('sel',selTrain===t.id);
+  });
+  placeTip(); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------------------------------------------------------------- tooltip + station card */
+const tip=document.getElementById('tip'), card=document.getElementById('card');
+function showTip(){
+  const t=hoverTrain||[...trains.values()].find(x=>x.id===selTrain);
+  if(!t){tip.hidden=true;return;}
+  const i=t.info, c=LINES[t.line], mins=Math.round(i.rawm), n=LIST[t.line].length;
+  const waiting=(t.dir>0&&i.i===0)||(t.dir<0&&i.i===n-1);   // sitting at its terminal
+  tip.innerHTML=`<div class="t"><span class="sw" style="background:${c.color}"></span>${c.name} line → ${i.dest}</div>
+   <div class="r"><span>${waiting?'Departs':'Next stop'}</span><b>${ST[LIST[t.line][i.i]].name}</b></div>
+   <div class="r"><span>${waiting?'In':'Arriving'}</span><b>${mins<=0?'now':mins+' min'}</b></div>
+   <div class="r"><span>Cars</span><b>${i.len||'–'}</b></div>
+   ${i.delay>=60?`<div class="r"><span>Delay</span><b style="color:#c0392b">${Math.round(i.delay/60)} min</b></div>`:''}`;
+  tip.hidden=false; tip.__t=t; placeTip();
+}
+function placeTip(){
+  const t=tip.__t; if(tip.hidden||!t) return;
+  const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+  const ox=(r.width-vb.w*s)/2, oy=(r.height-vb.h*s)/2;
+  let x=r.left+ox+(t.x-vb.x)*s, y=r.top+oy+(t.y-vb.y)*s;
+  const hw=tip.offsetWidth/2+8, below=y<tip.offsetHeight+120;      // keep it on-screen; flip under the train near the top
+  x-=document.body.getBoundingClientRect().left; x=Math.max(hw,Math.min(VW()-hw,x));
+  tip.style.left=x+'px'; tip.style.top=y+'px';
+  tip.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)'; tip.style.marginTop=below?'18px':'-18px';
+}
+function closeTip(){selTrain=null;hoverTrain=null;tip.hidden=true;}
+svg.addEventListener('click',()=>{ if(moved) return; closeTip(); card.hidden=true; selStation=null; syncPanelOpen=false; });
+
+function openCard(a){selStation=a;closeTip();renderCard();}
+function renderCard(){
+  syncPanelOpen=false;
+  const s=ST[a=selStation]; if(!s) return; var a;
+  const rows=[];
+  for(const e of (stationETD[a]||[])) for(const x of e.est){
+    let L=String(x.color).toUpperCase(); if(L==='GRAY')L='GREY';
+    rows.push({m:x.minutes==='Leaving'?0:+x.minutes,L,dest:e.dest,len:x.length,delay:+x.delay});
+  }
+  rows.sort((p,q)=>p.m-q.m);
+  const html=rows.slice(0,8).map(r=>`<div class="dep"><i style="background:${LINES[r.L]?.color||'#999'}"></i><span>${r.dest}<br><em>${r.len}-car${r.delay>=60?` · ${Math.round(r.delay/60)} min late`:''}</em></span><b>${r.m<=0?'Now':r.m+' min'}</b></div>`).join('');
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${s.name}</h2>${html||'<div class="none">No upcoming departures reported.</div>'}<h3>Best car for this exit</h3><p class="sub">Which part of the train to board so you step off nearest the exit here. Saved on this device.</p>${['North','South'].map(dn=>`<div class="tiprow"><span>${dn}bound</span>${tipSeg(a,dn)}</div>`).join('')}`;
+  card.querySelector('.x').onclick=()=>{card.hidden=true;selStation=null;};
+  card.hidden=false;
+}
+
+/* ---------------------------------------------------------------- rider tips: best car to board for a given exit */
+let TIPS={};   // key -> {v:'front'|'middle'|'rear'|null, t:ms}  (null = cleared; kept so a clear syncs too)
+try{
+  const v2=JSON.parse(localStorage.getItem('bart-tips-v2')||'null');
+  if(v2&&typeof v2==='object') TIPS=v2;
+  else { const v1=JSON.parse(localStorage.getItem('bart-tips-v1')||'{}')||{}; for(const k in v1) TIPS[k]={v:v1[k],t:Date.now()}; }
+}catch(e){}
+const persistTips=()=>{ try{ localStorage.setItem('bart-tips-v2',JSON.stringify(TIPS)); }catch(e){} };
+const saveTips=()=>{ persistTips(); schedulePush(); };
+const tipVal=k=>TIPS[k]?.v||null;
+const POS=[['front','Front'],['middle','Middle'],['rear','Rear']], POSLBL={front:'front',middle:'middle',rear:'rear'};
+const tipKey=(st,dn)=>st+'|'+dn;
+function tipSeg(st,dn){
+  const cur=tipVal(tipKey(st,dn));
+  return `<div class="seg" role="group" aria-label="Best car, ${dn}bound">`+POS.map(([k,l])=>`<button data-tip="${st}|${dn}|${k}" aria-pressed="${cur===k}">${l}</button>`).join('')+(cur?`<button class="clr" data-tip="${st}|${dn}|" aria-label="Clear tip">Clear</button>`:'')+`</div>`;
+}
+card.addEventListener('click',e=>{
+  const b=e.target.closest('[data-tip]'); if(!b) return;
+  const [st,dn,k]=b.dataset.tip.split('|');
+  TIPS[tipKey(st,dn)]={v:k||null,t:Date.now()};
+  saveTips(); if(selTrain) renderTrainCard(); else if(selStation) renderCard();
+});
+const tripDest={};
+function renderTrainCard(){
+  syncPanelOpen=false;
+  const t=trains.get(selTrain); if(!t){ card.hidden=true; return; }
+  const i=t.info, l=LIST[t.line], c=LINES[t.line], dn=i.dn||(t.dir>0?'South':'North');
+  const stops=t.dir>0?l.slice(i.i):l.slice(0,i.i+1).reverse();
+  let dest=tripDest[t.id]; if(!stops.includes(dest)) dest=null;
+  const opts=stops.map(a=>`<option value="${a}"${a===dest?' selected':''}>${ST[a].name}</option>`).join('');
+  let body='';
+  if(dest){
+    const tip=tipVal(tipKey(dest,dn)), nm=ST[dest].name;
+    body=tip?`<div class="rec">Board the <b>${POSLBL[tip]}</b> of the train</div><p class="sub">to step off closest to the exit at ${nm}</p>`
+            :`<div class="none">No tip saved yet for ${nm} (${dn}bound).</div>`;
+    body+=`<p class="sub">${tip?'Not right? Change it:':'If you know it, add it:'} best car to board</p>`+tipSeg(dest,dn);
+  } else body='<p class="sub">Pick your stop to see which car to board for the closest exit.</p>';
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>${c.name} line → ${i.dest}</h2>
+    <label class="lab" for="dest">Where are you getting off?</label>
+    <select id="dest"><option value="">Choose a station…</option>${opts}</select>${body}`;
+  card.querySelector('.x').onclick=()=>{ card.hidden=true; closeTip(); };
+  card.querySelector('#dest').onchange=e=>{ tripDest[t.id]=e.target.value; renderTrainCard(); };
+  card.hidden=false;
+}
+
+/* ---------------------------------------------------------------- sync tips across devices (private code, no account) */
+const ALPHA='abcdefghjkmnpqrstuvwxyz23456789';
+const validCode=c=>/^[abcdefghjkmnpqrstuvwxyz2-9]{4}(-[abcdefghjkmnpqrstuvwxyz2-9]{4}){3}$/.test(c);
+const newCode=()=>{ const a=new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(n=>ALPHA[n%ALPHA.length]).join('').match(/.{4}/g).join('-'); };
+let syncCode=''; try{ syncCode=localStorage.getItem('bart-sync-code')||''; if(!validCode(syncCode)) syncCode=''; }catch(e){}
+const setCode=c=>{ syncCode=c; try{ c?localStorage.setItem('bart-sync-code',c):localStorage.removeItem('bart-sync-code'); }catch(e){} document.getElementById('zsync').classList.toggle('on',!!c); };
+let syncState={at:0,msg:'',busy:false}, pushTimer=0, syncPanelOpen=false;
+document.getElementById('zsync').classList.toggle('on',!!syncCode);
+function mergeRemote(remote){
+  let changed=false;
+  for(const k in remote||{}){ const r=remote[k]; if(!r||typeof r.t!=='number') continue;
+    const l=TIPS[k]; if(!l||l.t<r.t){ TIPS[k]={v:r.v||null,t:r.t}; changed=true; } }
+  return changed;
+}
+async function syncNow(){
+  if(!syncCode||syncState.busy) return; syncState.busy=true;
+  try{
+    const r=await fetch(API+'/api/tips',{method:'PUT',headers:{'x-sync-code':syncCode,'content-type':'application/json'},body:JSON.stringify(TIPS)});
+    if(r.status===429){ syncState.msg='Too many sync requests. Try again in a minute.'; syncState.busy=false; if(syncPanelOpen) renderSync(); return; }
+    if(!r.ok) throw new Error(r.status);
+    const changed=mergeRemote(await r.json()); persistTips();
+    syncState.at=Date.now(); syncState.msg='';
+    if(changed){ if(selTrain) renderTrainCard(); else if(selStation) renderCard(); }
+  }catch(e){ syncState.msg='Couldn\u2019t reach the sync service. Your tips are safe on this device and will sync later.'; }
+  syncState.busy=false; if(syncPanelOpen) renderSync();
+}
+function schedulePush(){ if(!syncCode) return; clearTimeout(pushTimer); pushTimer=setTimeout(syncNow,800); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) syncNow(); });
+document.getElementById('zsync').onclick=()=>{ selTrain=null; selStation=null; closeTip(); syncPanelOpen=true; renderSync(); };
+function renderSync(){
+  let body;
+  if(syncCode){
+    const when=syncState.at?'Synced at '+new Date(syncState.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'Syncing\u2026';
+    body=`<p class="sub">Enter this code on your other devices to share your tips. Anyone who has it can read and change them, so keep it private.</p>
+      <div class="code">${syncCode}</div>
+      <div class="seg"><button id="scopy">Copy code</button><button id="snow">Sync now</button><button class="clr" id="soff">Turn off</button></div>
+      <p class="sub" role="status">${syncState.msg||when}</p>`;
+  } else {
+    body=`<p class="sub">Keep your best-car tips on all your devices. No account needed: this device gets a private code, and you enter it on your others.</p>
+      <div class="seg"><button id="son">Turn on sync</button></div>
+      <label class="lab" for="sin" style="margin-top:14px">Already have a code?</label>
+      <div class="join"><input id="sin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx"><button id="sjoin">Join</button></div>
+      <p class="sub" id="serr" role="status"></p>`;
+  }
+  card.innerHTML=`<button class="x" aria-label="Close">\u00d7</button><h2>Sync tips</h2>${body}`;
+  const $=id=>card.querySelector('#'+id);
+  card.querySelector('.x').onclick=()=>{ card.hidden=true; syncPanelOpen=false; };
+  if($('son')) $('son').onclick=()=>{ setCode(newCode()); syncState.at=0; renderSync(); syncNow(); };
+  if($('sjoin')) $('sjoin').onclick=()=>{ const v=$('sin').value.trim().toLowerCase();
+    if(!validCode(v)){ $('serr').textContent='That code should look like xxxx-xxxx-xxxx-xxxx.'; return; }
+    setCode(v); syncState.at=0; renderSync(); syncNow(); };
+  if($('scopy')) $('scopy').onclick=async()=>{ try{ await navigator.clipboard.writeText(syncCode); $('scopy').textContent='Copied'; }catch(e){ const r=document.createRange(); r.selectNodeContents(card.querySelector('.code')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); $('scopy').textContent='Selected'; } };
+  if($('snow')) $('snow').onclick=syncNow;
+  if($('soff')) $('soff').onclick=()=>{ setCode(''); syncState={at:0,msg:'',busy:false}; renderSync(); };
+  card.hidden=false;
+}
+if(syncCode) syncNow();
+
+poll();
+</script>
+<script>
+/* ================================================================ Caltrain tab
+   Positions are computed from the published timetable (GTFS), not live GPS. */
+(function(){
+'use strict';
+let real=null, want=false;      // the timetable loads on first use; show()/hide() calls made before then are replayed
+window.CT={show(){want=true;if(real)real.show();},hide(){want=false;if(real)real.hide();}};
+fetch(API+'/caltrain.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(D=>{real=build(D);if(want)real.show();})
+  .catch(e=>{console.warn(e);if(want)banner('Couldn\u2019t load the Caltrain timetable.');});
+function build(D){
+const NS='http://www.w3.org/2000/svg';
+for(const id in D.svc) for(const tr of D.svc[id]) tr.s=tr.s.map(x=>[x[0],x[1],x.length>2?x[2]:x[1]]);
+const NV=25;   // service shown ends at San Jose Diridon: drop later stops, clip trips there, drop the Gilroy shuttle
+for(const id in D.svc) D.svc[id]=D.svc[id].map(tr=>({...tr,s:tr.s.filter(x=>x[0]<NV)})).filter(tr=>tr.k!=='S'&&tr.s.length>1);
+const svg=document.getElementById('cmap'), card=document.getElementById('card');
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const KIND={
+  E:{name:'Express',      color:'#d3202f', ink:'#fff',    sub:'Fewest stops'},
+  M:{name:'Limited',      color:'#1d9bb2', ink:'#fff',    sub:'Most stops'},
+  L:{name:'Local',        color:'#6f7d89', ink:'#fff',    sub:'Every stop'},
+  S:{name:'South County', color:'#e6a21a', ink:'#16212b', sub:'Gilroy ⇄ San Jose'},
+};
+const KORDER=['E','M','L'];
+
+/* ---------------------------------------------------------------- geometry */
+const ST=D.st.map(([id,name,lat,lon],i)=>({id,name,lat,lon,i}));
+const km=(a,b)=>{const r=Math.PI/180,dLa=(b.lat-a.lat)*r,dLo=(b.lon-a.lon)*r;
+  const h=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;return 12742*Math.asin(Math.sqrt(h));};
+const Y0=140, X0=430, K=0.26;                 // the line leans south-east, like the real one
+const bx=y=>X0+K*(y-Y0);
+ST.forEach((s,i)=>{ s.y=i?ST[i-1].y+30+4.5*km(ST[i-1],s):Y0; s.x=bx(s.y); });
+const yEnd=ST[ST.length-1].y, YT=Y0-70, YB=yEnd+2000;
+const DIR_ANG=Math.atan2(1,K)*180/Math.PI;       // heading when travelling south (down the screen)
+const NORM=Math.hypot(K,1), PERP=[1/NORM,-K/NORM];
+
+/* ---------------------------------------------------------------- base map */
+const gBg=el('g',{},svg), gTrack=el('g',{},svg), gPills=el('g',{},svg), gLabels=el('g',{},svg), gTrains=el('g',{},svg);
+el('rect',{x:-4000,y:-4000,width:9000,height:9000,fill:'#cfe5f0'},gBg);
+// real-world coastline, projected relative to the track so shores sit where they do in life
+const KMLAT=111.2, XS=9;
+const segAt=lat=>{ if(lat>=ST[0].lat) return -1; if(lat<=ST[ST.length-1].lat) return ST.length-1; let i=0; while(ST[i+1].lat>lat) i++; return i; };
+const slopeN=(ST[1].y-ST[0].y)/((ST[0].lat-ST[1].lat)*KMLAT), slopeS=(ST[30].y-ST[29].y)/((ST[29].lat-ST[30].lat)*KMLAT);
+const yOf=lat=>{ const i=segAt(lat); if(i<0) return ST[0].y-(lat-ST[0].lat)*KMLAT*slopeN; if(i>=30) return ST[30].y+(ST[30].lat-lat)*KMLAT*slopeS;
+  const a=ST[i],b=ST[i+1]; return a.y+(b.y-a.y)*(a.lat-lat)/(a.lat-b.lat); };
+const lonT=lat=>{ const i=segAt(lat); if(i<0) return ST[0].lon; if(i>=30) return ST[30].lon; const a=ST[i],b=ST[i+1]; return a.lon+(b.lon-a.lon)*(a.lat-lat)/(a.lat-b.lat); };
+const P=(lat,lon)=>{ const y=yOf(lat); return [bx(y)+(lon-lonT(lat))*Math.cos(lat*Math.PI/180)*111.32*XS, y]; };
+const pts=l=>l.map(([a,b])=>P(a,b).map(v=>v.toFixed(1)).join(',')).join(' ');
+const PACIFIC=[[37.811,-122.477],[37.800,-122.505],[37.787,-122.513],[37.765,-122.512],[37.740,-122.508],[37.715,-122.503],[37.690,-122.499],[37.660,-122.497],[37.630,-122.497],[37.595,-122.516],[37.555,-122.520],[37.500,-122.495],[37.466,-122.447],[37.400,-122.405],[37.330,-122.405],[37.250,-122.420],[37.180,-122.385],[37.108,-122.330],[37.050,-122.280],[37.010,-122.190],[36.960,-122.070],[36.958,-122.020],[36.965,-121.950],[36.940,-121.870],[36.900,-121.800],[36.800,-121.790],[36.500,-121.800],[36.3,-121.8],[36.3,-120.4],[38.1,-120.4],[38.1,-122.15],[37.93,-122.33]];
+const EAST=[[37.900,-122.320],[37.870,-122.315],[37.840,-122.310],[37.822,-122.325],[37.805,-122.335],[37.795,-122.315],[37.775,-122.300],[37.765,-122.250],[37.740,-122.235],[37.720,-122.250],[37.705,-122.220],[37.690,-122.195],[37.650,-122.150],[37.620,-122.130],[37.590,-122.120],[37.560,-122.110],[37.540,-122.090],[37.510,-122.075],[37.490,-122.050],[37.470,-122.000],[37.450,-121.975]];
+const WEST=[[37.811,-122.477],[37.806,-122.462],[37.806,-122.447],[37.808,-122.437],[37.807,-122.428],[37.808,-122.416],[37.808,-122.410],[37.804,-122.403],[37.795,-122.393],[37.788,-122.386],[37.778,-122.388],[37.771,-122.386],[37.755,-122.383],[37.745,-122.379],[37.738,-122.371],[37.728,-122.360],[37.725,-122.354],[37.716,-122.366],[37.712,-122.383],[37.700,-122.388],[37.685,-122.390],[37.674,-122.386],[37.660,-122.378],[37.640,-122.378],[37.620,-122.368],[37.612,-122.355],[37.600,-122.352],[37.590,-122.333],[37.592,-122.312],[37.583,-122.295],[37.578,-122.270],[37.568,-122.260],[37.550,-122.260],[37.530,-122.250],[37.515,-122.225],[37.505,-122.200],[37.500,-122.170],[37.495,-122.140],[37.480,-122.115],[37.460,-122.105],[37.440,-122.095],[37.425,-122.085],[37.420,-122.060],[37.430,-122.030],[37.440,-122.000],[37.450,-121.980]];
+const LAND=pts([...PACIFIC,...EAST,...WEST.slice().reverse()]);
+const SHORE='#aebcc6';
+el('polygon',{points:LAND,fill:'none',stroke:'#e1edf4','stroke-width':16,'stroke-linejoin':'round'},gBg);   // soft shallows along every coast
+el('polygon',{points:LAND,fill:'#f0efea',stroke:SHORE,'stroke-width':1.6,'stroke-linejoin':'round'},gBg);
+const flat=(list,fill,stroke)=>el('polygon',{points:pts(list),fill,stroke:stroke||'none','stroke-width':1,'stroke-linejoin':'round'},gBg);
+flat([[37.600,-122.455],[37.560,-122.385],[37.500,-122.345],[37.420,-122.285],[37.340,-122.180],[37.250,-122.050],[37.200,-121.980],[37.130,-122.050],[37.130,-122.200],[37.210,-122.320],[37.300,-122.390],[37.420,-122.400],[37.520,-122.440]],'#e4e3dc');   // Santa Cruz Mountains
+flat([[37.7715,-122.511],[37.7715,-122.455],[37.7655,-122.455],[37.7655,-122.511]],'#dde7d4');                                    // Golden Gate Park
+flat([[37.806,-122.470],[37.806,-122.447],[37.797,-122.447],[37.790,-122.455],[37.790,-122.482],[37.800,-122.482]],'#dde7d4');   // Presidio
+[[[37.630,-122.395],[37.630,-122.365],[37.605,-122.365],[37.605,-122.395]],[[37.370,-121.935],[37.370,-121.915],[37.355,-121.915],[37.355,-121.935]],[[37.730,-122.235],[37.730,-122.205],[37.705,-122.205],[37.705,-122.235]]].forEach(a=>flat(a,'#e1e1dc','#c9ccce'));  // SFO, SJC, OAK
+[[[37.8105,-122.4785],[37.832,-122.479]],[[37.7885,-122.387],[37.8100,-122.362],[37.822,-122.318]],[[37.580,-122.270],[37.585,-122.205],[37.590,-122.125]],[[37.495,-122.135],[37.505,-122.085],[37.510,-122.075]]]
+  .forEach(b=>el('polyline',{points:pts(b),fill:'none',stroke:'#a9b3ba','stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'},gBg));
+const LAND_LBL='font:600 15px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#a4a89f;letter-spacing:.2em';
+const AP_LBL='font:700 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#9ea2a0;letter-spacing:.08em';
+const txt=(s,lat,lon,rot,cls,style)=>{ const [x,y]=P(lat,lon); const e=el('text',{class:cls||'',x:0,y:0,'text-anchor':'middle',style:style||'',transform:'translate('+x.toFixed(1)+','+y.toFixed(1)+') rotate('+(rot||0)+')'},gBg); e.textContent=s; };
+const rA=P(37.56,-122.385), rB=P(37.20,-121.98), ridge=Math.atan2(rB[1]-rA[1],rB[0]-rA[0])*180/Math.PI;
+txt('San Francisco Bay',37.66,-122.27,0,'water-lbl');
+txt('Pacific Ocean',37.55,-122.66,-90,'water-lbl');
+txt('Monterey Bay',36.86,-121.93,0,'water-lbl');
+txt('EAST BAY',37.80,-122.12,0,'',LAND_LBL);
+txt('SANTA CRUZ MOUNTAINS',37.215,-122.20,ridge-180*(ridge>90?1:0),'',LAND_LBL);
+txt('SFO',37.617,-122.38,0,'',AP_LBL); txt('SJC',37.3625,-121.925,0,'',AP_LBL); txt('OAK',37.717,-122.22,0,'',AP_LBL);
+
+const yTerm=ST[NV-1].y;
+const track=ST.slice(0,NV).map(s=>s.x.toFixed(1)+','+s.y.toFixed(1)).join(' ');
+el('polyline',{points:track,fill:'none',stroke:'#98a4ad','stroke-width':13,'stroke-linecap':'round','stroke-linejoin':'round'},gTrack);
+el('polyline',{points:track,fill:'none',stroke:'#eef1f3','stroke-width':8.5,'stroke-linecap':'round','stroke-linejoin':'round'},gTrack);
+
+const MAJOR=new Set([0,5,13,15,19,20,24,30]), TERM=new Set([0,24,30]);
+const pillEls=[], lblEls=[];
+ST.slice(0,NV).forEach(s=>{
+  const g=el('g',{transform:`translate(${s.x.toFixed(1)},${s.y.toFixed(1)})`},gPills);
+  const c=el('circle',{class:'pill',r:6.5,'stroke-width':2.4},g);
+  el('circle',{class:'hit',r:22},g);
+  g.addEventListener('click',e=>{e.stopPropagation(); if(!moved) openStation(s.i);});
+  pillEls.push(c);
+  const t=el('text',{class:'clbl'+(MAJOR.has(s.i)?' major':'')+(TERM.has(s.i)?' term':''),x:(s.x-36).toFixed(1),y:(s.y+4).toFixed(1),'text-anchor':'end'},gLabels);
+  t.textContent=s.name; lblEls.push(t);
+});
+{ // Millbrae: cross-platform transfer to BART
+  const m=ST[5], g=el('g',{transform:`translate(${(m.x+30).toFixed(1)},${m.y.toFixed(1)})`,style:'cursor:pointer'},gLabels);
+  el('rect',{x:0,y:-8,width:38,height:16,rx:8,fill:'#0a6ebd'},g);
+  const t=el('text',{x:19,y:3.8,'text-anchor':'middle',style:'font:700 10px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#fff;letter-spacing:.04em'},g); t.textContent='BART';
+  el('rect',{x:-4,y:-14,width:50,height:28,fill:'transparent'},g);
+  g.style.pointerEvents='auto';
+  g.addEventListener('click',e=>{e.stopPropagation(); if(!moved) window.setTab&&window.setTab('bart',true);});
+}
+
+/* ---------------------------------------------------------------- pan / zoom */
+let vb={x:0,y:0,w:1000,h:1000}, S=1, moved=false, fitted=false, active=false, homeVB={x:0,y:0,w:1e9,h:1e9};
+function setVB(){
+  svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const r=svg.getBoundingClientRect(); S=Math.max(r.width/vb.w,r.height/vb.h)||1;
+  svg.style.setProperty('--cfs',Math.min(26,Math.max(11,9.5/S)).toFixed(1));
+  svg.classList.toggle('lod',S<0.3);
+}
+function fit(){
+  const phone=VW()<700, top=phone?100:108;
+  const H0=yTerm-YT, W0=640;   // zoomed so San Jose Diridon sits near the bottom of the viewport
+  const s=Math.min((innerHeight-top-56)/H0,VW()/W0);
+  const w=VW()/s,h=innerHeight/s, cx=(bx(Y0)+bx(yTerm))/2-95;
+  vb={x:cx-w/2,y:YT-top/s,w,h}; homeVB={...vb}; setVB(); fitted=true;
+}
+function zoomAt(cx,cy,k){
+  const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+  const ox=(r.width-vb.w*s)/2, oy=(r.height-vb.h*s)/2;
+  const mx=vb.x+(cx-r.left-ox)/s, my=vb.y+(cy-r.top-oy)/s;
+  const nw=Math.min(homeVB.w,Math.max(220,vb.w*k)), f=nw/vb.w;
+  vb={x:mx-(mx-vb.x)*f,y:my-(my-vb.y)*f,w:nw,h:vb.h*f}; if(nw>=homeVB.w-0.01) vb={...homeVB}; setVB();
+}
+const ptrs=new Map(); let lastPinch=0;
+svg.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;svg.setPointerCapture?.(e.pointerId);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];lastPinch=Math.hypot(a.x-b.x,a.y-b.y);}});
+svg.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId); if(!p) return;
+  const dx=e.clientX-p.x, dy=e.clientY-p.y;
+  if(ptrs.size===1){
+    if(!moved&&Math.hypot(dx,dy)<4) return;
+    moved=true; svg.classList.add('drag');
+    const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+    vb.x-=dx/s; vb.y-=dy/s; p.x=e.clientX; p.y=e.clientY; setVB();
+  } else if(ptrs.size===2){
+    p.x=e.clientX; p.y=e.clientY; const [a,b]=[...ptrs.values()], d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(lastPinch) zoomAt((a.x+b.x)/2,(a.y+b.y)/2,lastPinch/d); lastPinch=d; moved=true;
+  }
+});
+const endPtr=e=>{ptrs.delete(e.pointerId);lastPinch=0;svg.classList.remove('drag');setTimeout(()=>moved=false,0);};
+svg.addEventListener('pointerup',endPtr); svg.addEventListener('pointercancel',endPtr);
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0015));},{passive:false});
+const mid=()=>{ const r=svg.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; };
+document.getElementById('czin').onclick=()=>zoomAt(...mid(),0.75);
+document.getElementById('czout').onclick=()=>zoomAt(...mid(),1.33);
+document.getElementById('czrst').onclick=fit;
+addEventListener('resize',()=>{ if(active) fit(); });
+
+/* ---------------------------------------------------------------- clock + timetable */
+const TZ='America/Los_Angeles', DOWN=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const fmt=new Intl.DateTimeFormat('en-US',{timeZone:TZ,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+let base=null;
+function clock(){
+  const n=Date.now();
+  if(!base||n-base.ms>=1000||n<base.ms){
+    const o={}; for(const p of fmt.formatToParts(new Date(n))) o[p.type]=p.value;
+    const y=+o.year,m=+o.month,d=+o.day;
+    base={ms:n,min:(+o.hour)*60+(+o.minute)+(+o.second)/60,y,m,d,date:o.year+o.month+o.day,dow:new Date(Date.UTC(y,m-1,d)).getUTCDay()};
+  }
+  return base.min+(n-base.ms)/60000;
+}
+const ymd=dt=>dt.getUTCFullYear()+String(dt.getUTCMonth()+1).padStart(2,'0')+String(dt.getUTCDate()).padStart(2,'0');
+function servicesFor(date,dow){
+  const s=new Set();
+  for(const c of D.cal) if(c[DOWN[dow]]===1&&c.start_date<=date&&date<=c.end_date) s.add(c.service_id);
+  for(const [id,d,ex] of D.cd) if(d===date){ ex===1?s.add(id):s.delete(id); }
+  return s;
+}
+const fmtT=m=>{m=((Math.round(m)%1440)+1440)%1440;let h=Math.floor(m/60);const mm=m%60,ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(mm).padStart(2,'0')+' '+ap;};
+const inMin=x=>{const v=Math.ceil(x-0.001);return v<=0?'now':v===1?'1 min':v+' min';};
+
+let insts=[], served=new Set(), builtFor='';
+/* live GPS from 511.org (through our own /api/caltrain-live proxy); the timetable fills in whenever it is missing or stale */
+let live=new Map(), liveAt=0, liveOK=false, liveTimer=0;
+async function pollLive(){
+  try{
+    const r=await fetch(API+'/api/caltrain-live',{cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+    const j=await r.json(), mp=new Map();
+    for(const v of j.v||[]){ if(!isFinite(v.lat)||!isFinite(v.lon)) continue; const rec=Date.parse(v.t); if(!isFinite(rec)) continue; mp.set(String(v.n),{rec,y:yOf(v.lat)}); }
+    live=mp; liveAt=Date.now(); liveOK=true;
+  }catch(e){ if(Date.now()-liveAt>180000) liveOK=false; }
+}
+function schedDelay(tr,y,tRec){
+  const s=tr.s;
+  for(let j=0;j<s.length-1;j++){
+    const a=ST[s[j][0]].y,b=ST[s[j+1][0]].y;
+    if(y>=Math.min(a,b)-0.5&&y<=Math.max(a,b)+0.5){ const f=b===a?0:(y-a)/(b-a), d=tRec-(s[j][2]+f*(s[j+1][1]-s[j][2])); return d<-6||d>120?null:d; }   // a train waiting at its terminal ahead of departure isn’t “early”
+  }
+  return null;
+}
+function rebuild(){
+  clock(); builtFor=base.date;
+  const yd=new Date(Date.UTC(base.y,base.m-1,base.d-1));
+  const today=servicesFor(base.date,base.dow), yest=servicesFor(ymd(yd),yd.getUTCDay());
+  insts=[]; served=new Set();
+  for(const id of today) for(const tr of D.svc[id]||[]){ insts.push({tr,off:0,key:tr.n+'|0'}); tr.s.forEach(x=>served.add(x[0])); }
+  for(const id of yest) for(const tr of D.svc[id]||[]){ if(tr.s[tr.s.length-1][1]>1440) insts.push({tr,off:1440,key:tr.n+'|1'}); }
+  pillEls.forEach((c,i)=>c.classList.toggle('off',!served.has(i)));
+  lblEls.forEach((t,i)=>t.classList.toggle('off',!served.has(i)));
+  for(const [k,r] of recs) { r.g.remove(); recs.delete(k); }
+}
+
+// where is this trip at clock time t (in the trip's own day)?  null = not running
+function stateAt(tr,t){
+  const s=tr.s, n=s.length;
+  if(t<s[0][2]-3||t>s[n-1][1]+1) return null;
+  if(t<=s[0][2]) return {j:0,f:0,y:ST[s[0][0]].y,at:true};
+  if(t>=s[n-1][1]) return {j:n-1,f:0,y:ST[s[n-1][0]].y,at:true};
+  for(let j=0;j<n;j++){
+    if(t>=s[j][1]&&t<=s[j][2]) return {j,f:0,y:ST[s[j][0]].y,at:true};
+    if(j<n-1&&t>s[j][2]&&t<s[j+1][1]){
+      const f=(t-s[j][2])/(s[j+1][1]-s[j][2]), e=f*f*(3-2*f), a=ST[s[j][0]].y, b=ST[s[j+1][0]].y;
+      return {j,f,y:a+(b-a)*e,at:false};
+    }
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------------- trains */
+const recs=new Map(); let sel=null, focusKind=null;
+function makeTrain(k,key){
+  const g=el('g',{class:'train'},gTrains), c=KIND[k];
+  el('rect',{class:'body',x:-11,y:-6,width:22,height:12,rx:6,fill:c.color},g);
+  el('path',{d:'M-2.5,-3.4 L2.5,0 L-2.5,3.4',fill:'none',stroke:c.ink,'stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round'},g);
+  el('rect',{x:-17,y:-15,width:34,height:30,fill:'transparent'},g);
+  g.addEventListener('click',e=>{ if(moved) return; e.stopPropagation(); sel={train:key}; renderCard(); });
+  g.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hoverKey=key; });
+  g.addEventListener('pointerleave',()=>{ hoverKey=null; });
+  return g;
+}
+function tick(){
+  const nowM=clock(), ts=Math.min(2.2,Math.max(1,0.8/S)), seen=new Set(), perKind={};
+  for(const it of insts){
+    const t=nowM+it.off; let st=stateAt(it.tr,t), lv=null, delay=null;
+    const L=it.off===0&&liveOK?live.get(it.tr.n):null;
+    if(L&&Date.now()-L.rec<240000&&L.y<=yTerm+10){
+      const ageMin=(Date.now()-L.rec)/60000, tRec=t-ageMin, sRec=stateAt(it.tr,tRec);
+      const y=Math.max(ST[0].y,Math.min(yTerm,L.y+(st&&sRec?st.y-sRec.y:0)));
+      delay=schedDelay(it.tr,y,tRec); st=st?{...st,y}:{j:0,f:0,y,at:true}; lv=L;
+    }
+    if(!st) continue;
+    seen.add(it.key); perKind[it.tr.k]=(perKind[it.tr.k]||0)+1;
+    let r=recs.get(it.key);
+    if(!r){ r={g:makeTrain(it.tr.k,it.key),it}; r.g.__key=it.key; recs.set(it.key,r); }
+    r.st=st; r.t=t; r.live=!!lv; r.delay=delay; r.liveAge=lv?(Date.now()-lv.rec)/1000:null;
+    const lane=it.tr.d===1?-1:1, off=lane*7*ts;
+    const x=bx(st.y)+PERP[0]*off, y=st.y+PERP[1]*off;
+    r.g.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${(DIR_ANG+(it.tr.d===1?0:180)).toFixed(0)}) scale(${ts.toFixed(2)})`);
+    r.sx=x; r.sy=y; r.g.classList.toggle('sel',!!sel&&sel.train===it.key);
+    r.g.style.opacity=(!focusKind||focusKind===it.tr.k)?1:.12;
+  }
+  for(const [k,r] of recs) if(!seen.has(k)){ r.g.remove(); recs.delete(k); if(sel&&sel.train===k){ sel=null; card.hidden=true; } }
+  return perKind;
+}
+
+/* ---------------------------------------------------------------- chips + header */
+const chipsEl=document.getElementById('cchips'), chipCount={};
+for(const k of KORDER){
+  const b=document.createElement('button'); b.className='chip'; b.setAttribute('aria-pressed','false'); b.dataset.kind=k;
+  b.innerHTML=`<i style="background:${KIND[k].color}"></i><span><b>${KIND[k].name}</b> <small>${KIND[k].sub}</small></span><small data-c></small>`;
+  b.onclick=()=>{ focusKind=focusKind===k?null:k; applyFocus(); };
+  chipsEl.appendChild(b); chipCount[k]=b.querySelector('[data-c]');
+}
+function applyFocus(){
+  chipsEl.querySelectorAll('.chip').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.kind===focusKind));c.classList.toggle('dim',!!focusKind&&c.dataset.kind!==focusKind);});
+}
+let lastBanner='';
+function stats(perKind){
+  const total=Object.values(perKind).reduce((a,b)=>a+b,0);
+  for(const k of KORDER) chipCount[k].textContent=perKind[k]||0;
+  document.getElementById('ccount').textContent=total;
+  const fresh=liveOK&&Date.now()-liveAt<180000, cd=document.getElementById('cdot');
+  document.getElementById('cupd').textContent=fresh?(VW()<=460?'Live':'Live · '+Math.max(0,Math.round((Date.now()-liveAt)/1000))+'s ago'):(VW()<=460?'Scheduled':'Scheduled · '+fmtT(clock()));
+  cd.style.background=fresh?'#7CFC9A':'#ffd36b'; cd.style.animation=fresh?'':'none';
+  let msg='';
+  if(!total){
+    const nowM=clock(); let next=null;
+    for(const it of insts) if(it.off===0&&it.tr.s[0][2]>nowM&&(!next||it.tr.s[0][2]<next.tr.s[0][2])) next=it;
+    msg=next?`No Caltrain trains are running right now. Next departure: ${fmtT(next.tr.s[0][2])}.`:'Caltrain service has ended for today.';
+  }
+  if(msg!==lastBanner){ lastBanner=msg; if(active) banner(msg); }
+}
+
+/* ---------------------------------------------------------------- cards */
+const dirName=d=>d===1?'Southbound':'Northbound';
+function renderCard(){
+  if(!sel){ card.hidden=true; return; }
+  if(sel.train!=null) renderTrain(); else renderStation();
+}
+function renderTrain(){
+  const r=recs.get(sel.train); if(!r){ card.hidden=true; return; }
+  const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], last=ST[s[s.length-1][0]].name, n=s.length;
+  let status,nextI;
+  if(st.at){
+    const nm=ST[s[st.j][0]].name;
+    if(st.j===0){ status=`<div class="r"><span>Status</span><b>${t>=s[0][2]?'Departing':'Boarding'} ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[0][2])}</b></div>`; nextI=1; }
+    else if(st.j===n-1){ status=`<div class="r"><span>Status</span><b>Arrived at ${esc(nm)}</b></div>`; nextI=n; }
+    else { status=`<div class="r"><span>Status</span><b>At ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[st.j][2])}</b></div>`; nextI=st.j+1; }
+  } else {
+    nextI=st.j+1; const a=ST[s[st.j][0]].name,b=ST[s[nextI][0]];
+    status=`<div class="r"><span>Between</span><b>${esc(a)} → ${esc(b.name)}</b></div><div class="r"><span>Arrives ${esc(b.name)}</span><b>${fmtT(s[nextI][1])} · ${inMin(s[nextI][1]-t)}</b></div>`;
+  }
+  const lvRows=r.live?`<div class="r"><span>Location</span><b>Live GPS · ${Math.round(r.liveAge)}s ago</b></div>`+(r.delay!=null?`<div class="r"><span>Schedule</span><b>${Math.abs(r.delay)<2?'On time':Math.round(Math.abs(r.delay))+' min '+(r.delay>0?'late':'early')}</b></div>`:''):'';
+  const rows=s.slice(nextI).map((x,i)=>`<div class="dep"><span>${esc(ST[x[0]].name)}</span><b>${fmtT(x[1])}</b></div>`).join('');
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>${c.name} ${esc(tr.n)} → ${esc(last)}</h2>
+    <p class="sub">${dirName(tr.d)} · ${esc(ST[s[0][0]].name)} to ${esc(last)}</p>
+    <div class="trs">${status}${lvRows}</div>
+    ${rows?`<h3>Remaining stops</h3><div class="stops">${rows}</div>`:''}
+    <p class="sub note">${r.live?'Live GPS from 511.org. Position between updates is estimated.':'Position follows the published timetable. Live location and delays aren’t shown.'}</p>`;
+  card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
+  card.hidden=false;
+}
+function openStation(i){ sel={station:i}; renderStation(); }
+function renderStation(){
+  const i=sel.station, s=ST[i], nowM=clock(), by=[[],[]];
+  for(const it of insts){
+    const t=nowM+it.off, stops=it.tr.s;
+    for(let j=0;j<stops.length;j++) if(stops[j][0]===i&&j<stops.length-1){ const dep=stops[j][2]; if(dep>=t-0.5){ const rr=recs.get(it.key), dl=rr&&rr.delay!=null&&Math.abs(rr.delay)>=2?rr.delay:0; by[it.tr.d].push({it,dep:dep+dl,wait:dep+dl-t,dl}); } }
+  }
+  let html='';
+  for(const d of [0,1]){
+    const rows=by[d].sort((a,b)=>a.dep-b.dep||0).slice(0,4);
+    if(!rows.length) continue;
+    html+=`<h3>${dirName(d)}</h3>`+rows.map(r=>{const c=KIND[r.it.tr.k],last=ST[r.it.tr.s[r.it.tr.s.length-1][0]].name;
+      return `<div class="dep"><i style="background:${c.color}"></i><span>${c.name} ${esc(r.it.tr.n)}<br><em>to ${esc(last)}</em></span><b>${fmtT(r.dep)}<br><em>${inMin(r.wait)}${r.dl?' · '+Math.round(Math.abs(r.dl))+' min '+(r.dl>0?'late':'early'):''}</em></b></div>`;}).join('');
+  }
+  if(!html) html=`<div class="none">${served.has(i)?'No more departures from here today.':'No Caltrain service stops here today.'}</div>`;
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${esc(s.name)}</h2>${html}<p class="sub note">Scheduled departures, not live predictions.</p>`;
+  card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
+  card.hidden=false;
+}
+svg.addEventListener('click',()=>{ if(moved) return; sel=null; card.hidden=true; });
+
+/* ---------------------------------------------------------------- run loop */
+const tipEl=document.getElementById('tip'); let hoverKey=null, tipCache='';
+function tipHtml(r){
+  const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], n=s.length, last=ST[s[n-1][0]].name, eff=r.live&&r.delay>=2?r.delay:0;
+  let rows;
+  if(st.at&&st.j===n-1) rows=`<div class="r"><span>Status</span><b>Arrived</b></div>`;
+  else if(st.at&&st.j===0) rows=`<div class="r"><span>Boarding</span><b>${esc(ST[s[0][0]].name)}</b></div><div class="r"><span>Departs in</span><b>${inMin(s[0][2]+eff-t)}</b></div>`;
+  else rows=`<div class="r"><span>Next stop</span><b>${esc(ST[s[st.j+1][0]].name)}</b></div><div class="r"><span>Arriving</span><b>${inMin(s[st.j+1][1]+eff-t)}</b></div>`;
+  const sch=r.live&&r.delay!=null&&Math.abs(r.delay)>=2?`<div class="r"><span>Schedule</span><b style="color:${r.delay>0?'#c0392b':'inherit'}">${Math.round(Math.abs(r.delay))} min ${r.delay>0?'late':'early'}</b></div>`:'';
+  return `<div class="t"><span class="sw" style="background:${c.color}"></span>${esc(c.name)} ${esc(tr.n)} → ${esc(last)}</div>${rows}${sch}<div class="r"><span>Position</span><b>${r.live?'Live GPS':'Scheduled'}</b></div>`;
+}
+function updateTip(){
+  const r=active&&hoverKey?recs.get(hoverKey):null;
+  if(!r){ if(tipEl.__owner==='ct'&&!tipEl.hidden) tipEl.hidden=true; return; }
+  const html=tipHtml(r); if(html!==tipCache||tipEl.__owner!=='ct'){ tipEl.innerHTML=html; tipCache=html; }
+  tipEl.__owner='ct'; tipEl.hidden=false;
+  const rc=svg.getBoundingClientRect(), s=Math.max(rc.width/vb.w,rc.height/vb.h), ox=(rc.width-vb.w*s)/2, oy=(rc.height-vb.h*s)/2;
+  let x=rc.left+ox+(r.sx-vb.x)*s, y=rc.top+oy+(r.sy-vb.y)*s;
+  const hw=tipEl.offsetWidth/2+8, below=y<tipEl.offsetHeight+120;
+  x-=document.body.getBoundingClientRect().left; x=Math.max(hw,Math.min(VW()-hw,x));
+  tipEl.style.left=x+'px'; tipEl.style.top=y+'px';
+  tipEl.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)'; tipEl.style.marginTop=below?'18px':'-18px';
+}
+let raf=0, lastSec=0, perKind={};
+function loop(){
+  if(!active){ raf=0; return; }
+  clock(); if(base.date!==builtFor) rebuild();
+  perKind=tick(); updateTip();
+  const sec=Math.floor(Date.now()/1000);
+  if(sec!==lastSec){ lastSec=sec; stats(perKind); if(sel&&!card.hidden){ const sc=card.scrollTop; renderCard(); card.scrollTop=sc; } }
+  raf=requestAnimationFrame(loop);
+}
+return {
+  show(){ active=true; document.getElementById('banner').style.display='none'; if(builtFor==='') rebuild(); if(fitted) setVB(); else fit(); lastBanner=null; lastSec=0; if(!raf) raf=requestAnimationFrame(loop); pollLive(); clearInterval(liveTimer); liveTimer=setInterval(()=>{ if(!document.hidden) pollLive(); },60000); },
+  hide(){ active=false; hoverKey=null; if(tipEl.__owner==='ct') tipEl.hidden=true; sel=null; card.hidden=true; clearInterval(liveTimer); liveTimer=0; }
+};
+}
+})();
+
+/* ================================================================ Amtrak tab
+   Oakland Jack London Square ⇄ Bakersfield (Gold Runner, formerly the San Joaquins).
+   Positions are computed from the published timetable, not live GPS. The same trains run every day. */
+(function(){
+'use strict';
+const D={"st":[["Oakland Jack London Sq",37.7936,-122.2717],["Emeryville",37.8405,-122.292],["Richmond",37.9369,-122.3539],["Martinez",38.0192,-122.1387],["Antioch–Pittsburg",38.0178,-121.8162],["Stockton",37.9453,-121.2856],["Modesto",37.6691,-120.9124],["Turlock–Denair",37.5273,-120.7981],["Merced",37.3074,-120.4767],["Madera",37.0225,-120.0751],["Fresno",36.7384,-119.7827],["Hanford",36.326,-119.6521],["Corcoran",36.0984,-119.557],["Wasco",35.5942,-119.3319],["Bakersfield",35.3721,-119.0077]],"tr":[{"n":"711","d":0,"s":[[14,298],[13,326,328],[12,362,363],[11,381,384],[10,418,422],[9,443,444],[8,485,495],[7,507,508],[6,524,525],[5,563,567],[4,593,594],[3,616,619],[2,640,641],[1,658,659],[0,673]]},{"n":"713","d":0,"s":[[14,538],[13,566,567],[12,602,603],[11,621,624],[10,658,662],[9,683,684],[8,725,735],[7,757,758],[6,764,766],[5,803,807],[4,833,834],[3,858,862],[2,882,884],[1,897,898],[0,914]]},{"n":"715","d":0,"s":[[14,658],[13,686,687],[12,722,723],[11,741,744],[10,778,782],[9,803,804],[8,845,855],[7,877,878],[6,884,886],[5,923,927],[4,953,954],[3,978,982],[2,1002,1004],[1,1017,1018],[0,1034]]},{"n":"717","d":0,"s":[[14,842],[13,872,876],[12,904,905],[11,924,927],[10,960,964],[9,989,990],[8,1031,1041],[7,1053,1054],[6,1070,1072],[5,1109,1113],[4,1140,1143],[3,1164,1169],[2,1188,1191],[1,1199,1200],[0,1223]]},{"n":"719","d":0,"s":[[14,962],[13,992,996],[12,1024,1025],[11,1044,1047],[10,1080,1084],[9,1109,1110],[8,1151,1161],[7,1173,1174],[6,1186,1188],[5,1229,1233],[4,1260,1263],[3,1284,1288],[2,1310,1313],[1,1320,1321],[0,1344]]},{"n":"710","d":1,"s":[[0,488],[1,498,500],[2,507,508],[3,539,543],[4,566,567],[5,605,609],[6,635,637],[7,649,650],[8,683,693],[9,714,715],[10,749,753],[11,788,791],[12,807,808],[13,843,844],[14,879]]},{"n":"712","d":1,"s":[[0,618],[1,628,630],[2,637,638],[3,669,673],[4,696,697],[5,735,739],[6,765,767],[7,779,780],[8,813,823],[9,844,845],[10,879,883],[11,918,921],[12,935,936],[13,973,974],[14,1009]]},{"n":"714","d":1,"s":[[0,738],[1,748,750],[2,757,758],[3,789,793],[4,816,817],[5,855,859],[6,885,887],[7,899,900],[8,933,943],[9,964,965],[10,999,1003],[11,1038,1041],[12,1055,1056],[13,1093,1094],[14,1129]]},{"n":"716","d":1,"s":[[0,1068],[1,1078,1080],[2,1085,1087],[3,1113,1119],[4,1136,1137],[5,1173,1177],[6,1201,1203],[7,1215,1216],[8,1247,1257],[9,1278,1279],[10,1312,1316],[11,1349,1352],[12,1368,1369],[13,1400,1401],[14,1445]]},{"n":"718","d":1,"s":[[0,858],[1,868,870],[2,877,878],[3,909,913],[4,936,937],[5,975,979],[6,1005,1007],[7,1019,1020],[8,1053,1063],[9,1084,1085],[10,1119,1123],[11,1158,1161],[12,1175,1176],[13,1213,1214],[14,1249]]}],"trk":[[37.7935,-122.2718],[37.8019,-122.2994],[37.807,-122.3054],[37.8124,-122.304],[37.8233,-122.2922],[37.8398,-122.2921],[37.8954,-122.3097],[37.9159,-122.3264],[37.9357,-122.3526],[37.9451,-122.3589],[37.9542,-122.3601],[37.9954,-122.3564],[37.9999,-122.3538],[38.0022,-122.349],[38.0013,-122.3305],[38.011,-122.3161],[38.0107,-122.2977],[38.0199,-122.2889],[38.0229,-122.2817],[38.0368,-122.2735],[38.0405,-122.2638],[38.0502,-122.2607],[38.0517,-122.2501],[38.058,-122.2396],[38.0557,-122.2225],[38.0569,-122.2164],[38.0522,-122.1904],[38.0444,-122.179],[38.0298,-122.1697],[38.0191,-122.143],[38.0253,-122.119],[38.027,-122.096],[38.0501,-122.0097],[38.0276,-121.9174],[38.0265,-121.8827],[38.0192,-121.849],[38.0176,-121.8134],[38.0113,-121.7824],[38.0077,-121.742],[37.9933,-121.699],[37.9401,-121.6214],[37.9398,-121.5234],[37.9341,-121.4244],[37.9342,-121.3538],[37.9505,-121.251],[37.9434,-121.2343],[37.8159,-121.022],[37.7585,-120.9476],[37.6661,-120.911],[37.62,-120.8984],[37.5958,-120.8684],[37.4827,-120.7526],[37.4363,-120.6784],[37.4206,-120.6699],[37.3182,-120.5053],[37.295,-120.4419],[37.2953,-120.3336],[37.2925,-120.3251],[37.1777,-120.1824],[37.1295,-120.1532],[37.0246,-120.0775],[36.9813,-120.0252],[36.8577,-119.9158],[36.7838,-119.8058],[36.7599,-119.7875],[36.7432,-119.787],[36.7294,-119.7728],[36.7133,-119.7718],[36.6958,-119.7506],[36.6013,-119.7502],[36.5558,-119.7393],[36.4318,-119.6859],[36.425,-119.6763],[36.409,-119.6641],[36.3474,-119.664],[36.3269,-119.6524],[36.2924,-119.646],[36.2182,-119.6444],[35.8498,-119.376],[35.7181,-119.3308],[35.564,-119.332],[35.544,-119.3228],[35.3779,-119.1209],[35.3762,-119.0645],[35.3715,-119.0537],[35.372,-119.0077]]};
+D.geo={"land":[[40.4,-115.8],[33.4,-115.8],[33.4,-117.61],[33.44,-117.65],[33.48,-117.74],[33.53,-117.78],[33.56,-117.82],[33.59,-117.88],[33.61,-117.93],[33.64,-117.98],[33.73,-118.09],[33.76,-118.15],[33.76,-118.17],[33.76,-118.19],[33.76,-118.21],[33.74,-118.19],[33.73,-118.19],[33.73,-118.19],[33.74,-118.2],[33.75,-118.2],[33.74,-118.21],[33.77,-118.22],[33.77,-118.25],[33.75,-118.27],[33.76,-118.28],[33.72,-118.27],[33.72,-118.28],[33.71,-118.28],[33.7,-118.29],[33.73,-118.35],[33.74,-118.36],[33.74,-118.39],[33.74,-118.4],[33.74,-118.41],[33.77,-118.43],[33.79,-118.41],[33.8,-118.41],[33.81,-118.4],[33.84,-118.39],[33.95,-118.44],[34.0,-118.48],[34.04,-118.54],[34.04,-118.57],[34.04,-118.61],[34.04,-118.67],[34.04,-118.68],[34.03,-118.68],[34.03,-118.75],[34.03,-118.76],[34.02,-118.79],[34.01,-118.79],[34.0,-118.81],[34.03,-118.85],[34.05,-118.93],[34.04,-118.94],[34.07,-119.01],[34.08,-119.04],[34.09,-119.06],[34.1,-119.09],[34.11,-119.12],[34.1,-119.1],[34.09,-119.11],[34.1,-119.13],[34.14,-119.2],[34.15,-119.21],[34.15,-119.22],[34.22,-119.26],[34.23,-119.26],[34.23,-119.26],[34.27,-119.28],[34.27,-119.29],[34.27,-119.3],[34.29,-119.34],[34.32,-119.37],[34.32,-119.39],[34.35,-119.43],[34.35,-119.44],[34.37,-119.46],[34.37,-119.48],[34.38,-119.49],[34.39,-119.52],[34.41,-119.56],[34.41,-119.58],[34.42,-119.62],[34.41,-119.68],[34.4,-119.71],[34.4,-119.73],[34.42,-119.79],[34.42,-119.83],[34.41,-119.84],[34.4,-119.84],[34.41,-119.85],[34.41,-119.88],[34.42,-119.89],[34.43,-119.92],[34.44,-119.96],[34.46,-120.01],[34.46,-120.09],[34.47,-120.13],[34.47,-120.29],[34.45,-120.44],[34.44,-120.45],[34.45,-120.47],[34.52,-120.51],[34.55,-120.58],[34.55,-120.62],[34.56,-120.64],[34.59,-120.65],[34.68,-120.61],[34.7,-120.6],[34.76,-120.64],[34.82,-120.62],[34.86,-120.62],[34.88,-120.64],[34.9,-120.64],[34.9,-120.65],[34.9,-120.67],[34.91,-120.67],[35.04,-120.63],[35.07,-120.63],[35.14,-120.64],[35.15,-120.66],[35.15,-120.68],[35.17,-120.71],[35.18,-120.75],[35.16,-120.76],[35.16,-120.77],[35.18,-120.79],[35.2,-120.85],[35.22,-120.88],[35.25,-120.9],[35.27,-120.9],[35.33,-120.87],[35.36,-120.86],[35.35,-120.85],[35.32,-120.86],[35.32,-120.84],[35.33,-120.84],[35.34,-120.83],[35.37,-120.85],[35.37,-120.86],[35.37,-120.87],[35.41,-120.87],[35.43,-120.89],[35.45,-120.91],[35.45,-120.95],[35.46,-120.96],[35.46,-121.01],[35.55,-121.1],[35.6,-121.13],[35.61,-121.14],[35.64,-121.17],[35.64,-121.19],[35.63,-121.2],[35.65,-121.22],[35.66,-121.27],[35.66,-121.29],[35.68,-121.29],[35.71,-121.31],[35.76,-121.32],[35.79,-121.34],[35.82,-121.39],[35.85,-121.41],[35.86,-121.43],[35.89,-121.46],[35.9,-121.46],[35.91,-121.47],[35.98,-121.49],[36.0,-121.51],[36.02,-121.57],[36.05,-121.59],[36.06,-121.59],[36.08,-121.62],[36.11,-121.63],[36.16,-121.68],[36.2,-121.73],[36.23,-121.78],[36.24,-121.82],[36.28,-121.85],[36.29,-121.87],[36.3,-121.88],[36.3,-121.9],[36.34,-121.89],[36.36,-121.9],[36.38,-121.9],[36.4,-121.91],[36.42,-121.92],[36.49,-121.94],[36.51,-121.94],[36.52,-121.96],[36.52,-121.96],[36.52,-121.93],[36.54,-121.94],[36.56,-121.93],[36.56,-121.93],[36.56,-121.94],[36.56,-121.95],[36.56,-121.95],[36.57,-121.97],[36.58,-121.98],[36.59,-121.97],[36.61,-121.96],[36.61,-121.95],[36.64,-121.94],[36.62,-121.9],[36.6,-121.89],[36.61,-121.87],[36.64,-121.84],[36.66,-121.83],[36.68,-121.81],[36.74,-121.81],[36.72,-121.76],[36.73,-121.76],[36.74,-121.77],[36.74,-121.78],[36.75,-121.8],[36.81,-121.79],[36.84,-121.8],[36.93,-121.86],[36.97,-121.91],[36.98,-121.94],[36.96,-121.97],[36.96,-122.02],[36.95,-122.03],[36.95,-122.03],[36.95,-122.05],[36.96,-122.11],[36.97,-122.13],[36.98,-122.14],[36.98,-122.15],[37.02,-122.21],[37.02,-122.22],[37.04,-122.23],[37.06,-122.25],[37.11,-122.3],[37.12,-122.31],[37.11,-122.33],[37.12,-122.34],[37.13,-122.34],[37.15,-122.36],[37.17,-122.37],[37.18,-122.38],[37.18,-122.4],[37.19,-122.4],[37.25,-122.42],[37.27,-122.41],[37.36,-122.4],[37.36,-122.41],[37.44,-122.44],[37.48,-122.45],[37.5,-122.46],[37.5,-122.48],[37.5,-122.49],[37.49,-122.5],[37.53,-122.52],[37.56,-122.51],[37.59,-122.52],[37.6,-122.5],[37.67,-122.49],[37.78,-122.52],[37.79,-122.49],[37.81,-122.48],[37.81,-122.46],[37.81,-122.41],[37.79,-122.39],[37.76,-122.38],[37.73,-122.35],[37.71,-122.36],[37.72,-122.38],[37.71,-122.38],[37.71,-122.39],[37.68,-122.39],[37.68,-122.38],[37.66,-122.37],[37.63,-122.38],[37.63,-122.36],[37.61,-122.35],[37.61,-122.36],[37.61,-122.37],[37.6,-122.37],[37.59,-122.36],[37.59,-122.32],[37.58,-122.32],[37.58,-122.3],[37.57,-122.25],[37.55,-122.24],[37.53,-122.2],[37.52,-122.21],[37.5,-122.15],[37.5,-122.13],[37.46,-122.1],[37.45,-122.06],[37.45,-122.04],[37.46,-122.03],[37.47,-122.05],[37.49,-122.05],[37.5,-122.06],[37.5,-122.09],[37.52,-122.11],[37.54,-122.12],[37.58,-122.15],[37.66,-122.16],[37.7,-122.19],[37.71,-122.21],[37.7,-122.21],[37.72,-122.25],[37.74,-122.26],[37.75,-122.25],[37.74,-122.21],[37.76,-122.22],[37.76,-122.24],[37.76,-122.28],[37.77,-122.3],[37.78,-122.3],[37.78,-122.31],[37.78,-122.31],[37.78,-122.33],[37.8,-122.33],[37.8,-122.34],[37.81,-122.34],[37.81,-122.33],[37.81,-122.32],[37.82,-122.32],[37.82,-122.33],[37.83,-122.3],[37.86,-122.3],[37.86,-122.32],[37.87,-122.32],[37.87,-122.31],[37.89,-122.31],[37.91,-122.33],[37.9,-122.36],[37.91,-122.39],[37.92,-122.39],[37.93,-122.41],[37.96,-122.43],[37.96,-122.4],[37.97,-122.4],[37.99,-122.36],[38.0,-122.37],[38.01,-122.37],[38.0,-122.34],[38.01,-122.3],[38.02,-122.28],[38.04,-122.28],[38.06,-122.25],[38.06,-122.23],[38.05,-122.19],[38.03,-122.17],[38.02,-122.15],[38.05,-122.08],[38.06,-122.0],[38.04,-121.89],[38.02,-121.84],[38.02,-121.78],[38.02,-121.75],[38.01,-121.72],[38.01,-121.69],[38.02,-121.68],[38.02,-121.69],[38.03,-121.72],[38.03,-121.72],[38.05,-121.68],[38.08,-121.67],[38.09,-121.62],[38.09,-121.62],[38.1,-121.61],[38.09,-121.58],[38.07,-121.58],[38.06,-121.58],[38.06,-121.6],[38.06,-121.62],[38.04,-121.63],[38.02,-121.61],[38.02,-121.61],[38.03,-121.58],[38.06,-121.58],[38.07,-121.57],[38.04,-121.53],[38.04,-121.51],[38.02,-121.48],[38.0,-121.45],[38.0,-121.45],[38.04,-121.49],[38.05,-121.51],[38.05,-121.53],[38.06,-121.54],[38.06,-121.55],[38.08,-121.57],[38.1,-121.57],[38.11,-121.6],[38.11,-121.63],[38.09,-121.64],[38.1,-121.66],[38.09,-121.68],[38.06,-121.69],[38.05,-121.7],[38.03,-121.74],[38.03,-121.77],[38.04,-121.78],[38.04,-121.79],[38.06,-121.78],[38.08,-121.74],[38.09,-121.72],[38.12,-121.69],[38.15,-121.68],[38.15,-121.69],[38.12,-121.7],[38.09,-121.75],[38.06,-121.8],[38.07,-121.85],[38.07,-121.86],[38.06,-121.88],[38.05,-121.9],[38.05,-121.92],[38.06,-121.93],[38.08,-121.91],[38.08,-121.95],[38.07,-121.97],[38.1,-122.01],[38.11,-121.99],[38.13,-121.99],[38.14,-122.0],[38.14,-122.02],[38.13,-122.06],[38.12,-122.07],[38.11,-122.07],[38.1,-122.08],[38.06,-122.12],[38.04,-122.13],[38.04,-122.16],[38.05,-122.17],[38.06,-122.18],[38.06,-122.19],[38.07,-122.25],[38.07,-122.26],[38.07,-122.27],[38.11,-122.3],[38.15,-122.4],[38.13,-122.41],[38.12,-122.43],[38.12,-122.45],[38.12,-122.46],[38.11,-122.5],[38.1,-122.49],[38.08,-122.48],[38.02,-122.51],[38.0,-122.45],[37.99,-122.45],[37.98,-122.45],[37.98,-122.47],[37.97,-122.49],[37.96,-122.49],[37.94,-122.48],[37.94,-122.49],[37.94,-122.5],[37.92,-122.5],[37.92,-122.48],[37.91,-122.47],[37.89,-122.45],[37.88,-122.44],[37.87,-122.46],[37.86,-122.46],[37.87,-122.47],[37.89,-122.48],[37.89,-122.5],[37.88,-122.49],[37.87,-122.5],[37.86,-122.48],[37.83,-122.47],[37.83,-122.48],[37.82,-122.5],[37.82,-122.51],[37.82,-122.53],[37.86,-122.57],[37.86,-122.59],[37.87,-122.6],[37.88,-122.62],[37.9,-122.65],[37.91,-122.67],[37.9,-122.7],[37.89,-122.7],[37.9,-122.73],[37.92,-122.73],[37.95,-122.78],[37.98,-122.8],[38.0,-122.82],[38.03,-122.92],[38.05,-122.93],[38.06,-122.93],[38.07,-122.92],[38.07,-122.94],[38.06,-122.95],[38.05,-122.95],[38.03,-122.94],[38.03,-122.96],[38.01,-122.98],[38.0,-122.98],[38.0,-122.98],[37.99,-122.96],[37.99,-123.03],[38.0,-123.02],[38.05,-122.99],[38.14,-122.95],[38.16,-122.95],[38.18,-122.96],[38.2,-122.96],[38.23,-122.99],[38.24,-123.0],[38.22,-122.96],[38.13,-122.89],[38.07,-122.83],[38.1,-122.83],[38.15,-122.89],[38.22,-122.94],[38.22,-122.95],[38.23,-122.95],[38.24,-122.97],[38.27,-122.97],[38.29,-123.0],[38.31,-123.03],[38.31,-123.05],[38.3,-123.05],[38.3,-123.06],[38.32,-123.08],[38.35,-123.07],[38.36,-123.07],[38.45,-123.13],[38.48,-123.17],[38.51,-123.25],[38.53,-123.27],[38.57,-123.34],[38.59,-123.34],[38.6,-123.37],[38.61,-123.37],[38.64,-123.4],[38.67,-123.41],[38.68,-123.43],[38.69,-123.43],[38.74,-123.49],[38.75,-123.52],[38.77,-123.54],[38.78,-123.56],[38.8,-123.57],[38.81,-123.59],[38.85,-123.65],[38.87,-123.66],[38.91,-123.71],[38.92,-123.73],[38.93,-123.73],[38.96,-123.74],[38.96,-123.73],[38.99,-123.7],[39.03,-123.69],[39.13,-123.72],[39.14,-123.74],[39.16,-123.74],[39.19,-123.77],[39.27,-123.79],[39.28,-123.8],[39.3,-123.8],[39.3,-123.81],[39.32,-123.81],[39.35,-123.82],[39.44,-123.82],[39.54,-123.77],[39.56,-123.77],[39.6,-123.79],[39.68,-123.79],[39.71,-123.81],[39.72,-123.82],[39.73,-123.83],[39.78,-123.84],[39.83,-123.85],[39.84,-123.88],[39.87,-123.91],[39.91,-123.93],[39.92,-123.96],[39.96,-123.98],[39.98,-124.0],[40.01,-124.03],[40.02,-124.06],[40.02,-124.07],[40.03,-124.08],[40.08,-124.09],[40.11,-124.12],[40.13,-124.19],[40.17,-124.22],[40.22,-124.32],[40.24,-124.33],[40.24,-124.34],[40.26,-124.36],[40.32,-124.35],[40.34,-124.36],[40.38,-124.37],[40.4,-124.38]],"rivers":[[[39.2,-121.92],[39.16,-121.91],[39.15,-121.91],[39.15,-121.92],[39.14,-121.92],[39.13,-121.9],[39.09,-121.87],[39.08,-121.84],[39.06,-121.82],[39.02,-121.8],[39.01,-121.8],[38.99,-121.8],[38.96,-121.83],[38.94,-121.82],[38.93,-121.8],[38.92,-121.79],[38.89,-121.8],[38.88,-121.79],[38.87,-121.78],[38.87,-121.74],[38.86,-121.72],[38.82,-121.71],[38.81,-121.7],[38.81,-121.69],[38.77,-121.67],[38.78,-121.64],[38.78,-121.61],[38.77,-121.58],[38.75,-121.58],[38.7,-121.61],[38.68,-121.61],[38.66,-121.58]],[[38.66,-121.58],[38.64,-121.55],[38.61,-121.54],[38.61,-121.51],[38.6,-121.49],[38.56,-121.5],[38.53,-121.51],[38.51,-121.54],[38.47,-121.5],[38.46,-121.49],[38.45,-121.52],[38.42,-121.5],[38.4,-121.5],[38.38,-121.51],[38.36,-121.51],[38.34,-121.53],[38.32,-121.57],[38.31,-121.57],[38.3,-121.56],[38.26,-121.51],[38.24,-121.5],[38.24,-121.51],[38.23,-121.55],[38.2,-121.55],[38.19,-121.56],[38.17,-121.58],[38.16,-121.59],[38.16,-121.61],[38.17,-121.66],[38.17,-121.67],[38.15,-121.69]],[[37.65,-121.2],[37.7,-121.25],[37.72,-121.24],[37.73,-121.25],[37.72,-121.27],[37.75,-121.27],[37.8,-121.29],[37.88,-121.31],[37.91,-121.31],[37.93,-121.3],[37.94,-121.31],[37.96,-121.31],[38.0,-121.38],[38.01,-121.43],[38.0,-121.45]],[[37.27,-120.8],[37.28,-120.81],[37.29,-120.83],[37.3,-120.87],[37.32,-120.93],[37.38,-120.96],[37.41,-120.97],[37.44,-121.01],[37.48,-121.03],[37.59,-121.15],[37.63,-121.16],[37.65,-121.2]]],"valley":[[35.07,-119.13],[35.22,-119.44],[35.38,-119.65],[35.69,-119.87],[35.96,-119.97],[36.22,-120.24],[36.63,-120.44],[36.97,-120.67],[37.04,-120.81],[37.26,-121.0],[37.41,-121.16],[37.59,-121.25],[37.78,-121.44],[37.94,-121.56],[38.04,-121.92],[38.03,-121.72],[38.06,-121.64],[38.05,-121.57],[38.06,-121.53],[38.08,-121.63],[38.07,-121.68],[38.08,-121.75],[38.08,-121.88],[38.09,-121.93],[38.12,-121.99],[38.12,-122.01],[38.21,-122.02],[38.39,-121.99],[38.83,-122.03],[39.05,-122.18],[39.28,-122.42],[40.06,-122.72],[40.29,-122.78],[40.39,-122.7],[40.4,-122.7],[40.4,-122.14],[40.32,-122.14],[40.16,-121.96],[39.84,-121.81],[39.65,-121.64],[39.44,-121.48],[39.15,-121.32],[38.7,-121.17],[38.11,-120.87],[37.88,-120.68],[37.45,-120.21],[37.1,-119.89],[36.96,-119.68],[36.83,-119.42],[36.35,-119.05],[36.04,-118.81],[35.75,-118.8],[35.41,-118.86],[35.15,-118.87],[35.07,-119.13]]};
+const NS='http://www.w3.org/2000/svg';
+const svg=document.getElementById('amap'), card=document.getElementById('card');
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+D.tr.forEach(t=>{ t.s=t.s.map(x=>[x[0],x[1],x.length>2?x[2]:x[1]]); t.k=t.d===1?'S':'N'; });
+
+const KIND={
+  S:{name:'To Bakersfield', color:'#0f7f95', ink:'#fff',    sub:'Southbound'},
+  N:{name:'To Oakland',     color:'#e0a100', ink:'#16212b', sub:'Northbound'},
+};
+const KORDER=['S','N'];
+const NOTE={0:'Jack London Square station. Capitol Corridor trains also stop here.', 1:'Capitol Corridor trains also stop here.', 2:'Connects to BART and Capitol Corridor.', 3:'Capitol Corridor trains also stop here.', 14:'Amtrak Thruway buses connect to Los Angeles.'};
+
+const ST=D.st.map(([name,lat,lon],i)=>({name,lat,lon,i}));
+const NV=ST.length;
+const SC=3.4, X0=500, Y0=160, KX=111.32*Math.cos(37.5*Math.PI/180), KY=111.2, LAT0=ST[0].lat, LON0=ST[0].lon;
+const rawXY=(lat,lon)=>[(lon-LON0)*KX,(LAT0-lat)*KY];
+const bk=rawXY(ST[NV-1].lat,ST[NV-1].lon), ALPHA=Math.atan2(bk[0],bk[1]), CA=Math.cos(ALPHA), SA=Math.sin(ALPHA);
+const proj=(lat,lon)=>{ const [x,y]=rawXY(lat,lon); return [X0+SC*(x*CA-y*SA), Y0+SC*(x*SA+y*CA)]; };
+const T=D.trk.map(q=>proj(q[0],q[1]));
+const CUM=[0]; for(let i=1;i<T.length;i++) CUM.push(CUM[i-1]+Math.hypot(T[i][0]-T[i-1][0],T[i][1]-T[i-1][1]));
+function snap(p){
+  let best=null;
+  for(let i=0;i<T.length-1;i++){
+    const a=T[i],b=T[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy, t=L?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L)):0;
+    const x=a[0]+t*dx,y=a[1]+t*dy,d=Math.hypot(p[0]-x,p[1]-y);
+    if(!best||d<best.d) best={d,x,y,arc:CUM[i]+t*Math.sqrt(L)};
+  }
+  return best;
+}
+ST.forEach(s=>{ const b=snap(proj(s.lat,s.lon)); s.x=b.x; s.y=b.y; s.arc=b.arc; });
+function pointAt(a){
+  a=Math.max(0,Math.min(CUM[CUM.length-1],a)); let lo=0,hi=CUM.length-1;
+  while(hi-lo>1){ const m=(lo+hi)>>1; if(CUM[m]<=a) lo=m; else hi=m; }
+  const p=T[lo],q=T[hi],L=CUM[hi]-CUM[lo]||1,t=(a-CUM[lo])/L;
+  return [p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,(q[0]-p[0])/L,(q[1]-p[1])/L];
+}
+const minX=Math.min(...T.map(p=>p[0])), maxX=Math.max(...T.map(p=>p[0])), minY=Math.min(...T.map(p=>p[1])), maxY=Math.max(...T.map(p=>p[1]));
+
+const gBg=el('g',{},svg), gTrack=el('g',{},svg), gPills=el('g',{},svg), gLabels=el('g',{},svg), gTrains=el('g',{},svg);
+const P=l=>l.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' '), gp=l=>P(l.map(q=>proj(q[0],q[1])));
+const poly=(l,fill,stroke,w)=>el('polygon',{points:gp(l),fill,stroke:stroke||'none','stroke-width':w||1,'stroke-linejoin':'round'},gBg);
+const line=(l,stroke,w)=>el('polyline',{points:gp(l),fill:'none',stroke,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round'},gBg);
+const WATER='#cfe5f0', SHORE='#aebcc6', MTN='#e4e3dc', LANDC='#f0efea';
+el('rect',{x:-6000,y:-6000,width:14000,height:14000,fill:WATER},gBg);
+// real coastline, Central Valley and rivers (Natural Earth), projected onto the same turned frame as the track
+const LANDP=gp(D.geo.land);
+el('polygon',{points:LANDP,fill:'none',stroke:'#e1edf4','stroke-width':16,'stroke-linejoin':'round'},gBg);
+el('polygon',{points:LANDP,fill:LANDC,stroke:SHORE,'stroke-width':1.6,'stroke-linejoin':'round'},gBg);
+el('clipPath',{id:'amland'},gBg).appendChild(el('polygon',{points:LANDP}));
+{ const gm=el('g',{'clip-path':'url(#amland)'},gBg);
+  el('polygon',{points:LANDP,fill:MTN},gm);
+  el('polygon',{points:gp(D.geo.valley),fill:LANDC},gm); }
+D.geo.rivers.forEach(l=>el('polyline',{points:gp(l),fill:'none',stroke:WATER,'stroke-width':4,'stroke-linecap':'round','stroke-linejoin':'round'},gBg));
+[[[37.8105,-122.4785],[37.832,-122.479]],[[37.7885,-122.387],[37.8100,-122.362],[37.822,-122.318]],[[37.580,-122.270],[37.585,-122.205],[37.590,-122.125]],[[37.9275,-122.400],[37.9475,-122.4715]],[[38.0335,-122.122],[38.0610,-122.1255]]].forEach(b=>line(b,'#a9b3ba',3));
+const LBL='font:600 15px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#a4a89f;letter-spacing:.2em';
+const CITY='font:700 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#9ea2a0;letter-spacing:.08em';
+const WLBL='font-style:italic;font-size:15px;fill:#6c97ad;letter-spacing:.14em';
+const txt=(s,lat,lon,rot,style)=>{ const p=proj(lat,lon); const e=el('text',{x:0,y:0,'text-anchor':'middle',style,transform:'translate('+p[0].toFixed(1)+','+p[1].toFixed(1)+') rotate('+(rot||0)+')'},gBg); e.textContent=s; };
+txt('San Francisco Bay',37.64,-122.30,0,WLBL);
+txt('San Pablo Bay',38.07,-122.40,0,WLBL);
+txt('Pacific Ocean',37.40,-122.85,0,WLBL);
+txt('SAN JOAQUIN VALLEY',36.55,-119.95,90,LBL);
+txt('COAST RANGES',36.75,-121.00,90,LBL);
+txt('SIERRA NEVADA',36.40,-118.55,-90,LBL);
+txt('TEHACHAPI MTS.',34.95,-119.15,0,LBL);
+[['San Francisco',37.774,-122.419],['San Jose',37.335,-121.893],['Sacramento',38.581,-121.494],['Visalia',36.330,-119.292]].forEach(([n,la,lo])=>{ const p=proj(la,lo); el('circle',{cx:p[0].toFixed(1),cy:p[1].toFixed(1),r:2.5,fill:'#9ea2a0'},gBg); const e=el('text',{x:(p[0]+6).toFixed(1),y:(p[1]+4).toFixed(1),style:CITY},gBg); e.textContent=n; });
+{ // north arrow: the map is turned so the route runs down the screen
+  const p=[X0+210,Y0-40], g=el('g',{transform:`translate(${p[0]},${p[1]}) rotate(${(ALPHA*180/Math.PI).toFixed(1)})`},gBg);
+  el('path',{d:'M0,-26 L9,6 L0,0 L-9,6 Z',fill:'#8b9298'},g);
+  const e=el('text',{x:0,y:26,'text-anchor':'middle',style:'font:700 16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#8b9298'},g); e.textContent='N';
+}
+
+el('polyline',{points:P(T),fill:'none',stroke:'#98a4ad','stroke-width':13,'stroke-linecap':'round','stroke-linejoin':'round'},gTrack);
+el('polyline',{points:P(T),fill:'none',stroke:'#eef1f3','stroke-width':8.5,'stroke-linecap':'round','stroke-linejoin':'round'},gTrack);
+
+// spread labels that would collide along the crowded Bay Area end of the line
+{ let prev=-1e9; for(const s of ST.slice().sort((a,b)=>a.y-b.y)){ s.ly=Math.max(s.y,prev+27); prev=s.ly; } }
+let moved=false;
+const MAJOR=new Set([0,2,5,8,10,14]);
+ST.forEach(s=>{
+  if(Math.abs(s.ly-s.y)>4) el('polyline',{points:P([[s.x-6,s.y],[s.x-22,s.ly],[s.x-30,s.ly]]),fill:'none',stroke:'#7d8a94','stroke-width':1.2},gLabels);
+  const g=el('g',{transform:`translate(${s.x.toFixed(1)},${s.y.toFixed(1)})`},gPills);
+  el('circle',{class:'pill',r:6.5,'stroke-width':2.4},g);
+  el('circle',{class:'hit',r:22},g);
+  g.addEventListener('click',e=>{e.stopPropagation(); if(!moved) openStation(s.i);});
+  const t=el('text',{class:'clbl'+(MAJOR.has(s.i)?' major':'')+(s.i===0||s.i===NV-1?' term':''),x:(s.x-36).toFixed(1),y:(s.ly+4).toFixed(1),'text-anchor':'end'},gLabels);
+  t.textContent=s.name.replace(' Jack London Sq','');
+});
+{ // Richmond: cross-platform transfer to BART
+  const m=ST[2], g=el('g',{transform:`translate(${(m.x+22).toFixed(1)},${m.y.toFixed(1)})`,style:'cursor:pointer'},gLabels);
+  el('rect',{x:0,y:-8,width:38,height:16,rx:8,fill:'#0a6ebd'},g);
+  const t=el('text',{x:19,y:3.8,'text-anchor':'middle',style:'font:700 10px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#fff;letter-spacing:.04em'},g); t.textContent='BART';
+  el('rect',{x:-4,y:-14,width:50,height:28,fill:'transparent'},g);
+  g.style.pointerEvents='auto';
+  g.addEventListener('click',e=>{e.stopPropagation(); if(!moved) window.setTab&&window.setTab('bart',true);});
+}
+
+let vb={x:0,y:0,w:1000,h:1000}, S=1, fitted=false, active=false, homeVB={x:0,y:0,w:1e9,h:1e9};
+function setVB(){
+  svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const r=svg.getBoundingClientRect(); S=Math.max(r.width/vb.w,r.height/vb.h)||1;
+  svg.style.setProperty('--cfs',Math.min(30,Math.max(11,9.5/S)).toFixed(1));
+  svg.classList.toggle('lod',S<0.2);
+}
+function fit(){
+  const phone=VW()<700, top=phone?100:108;
+  const H0=maxY-minY+190, W0=maxX-minX+600;
+  let s=Math.min((innerHeight-top-8)/H0,VW()/W0), cx=(minX+maxX)/2-150;
+  {   // start zoomed in on the Oakland end, pulled back just far enough to include Fresno; the rest is a pan away
+    s=Math.min(s*1.7,(innerHeight-top-8)/(ST[10].y-minY+150));
+    const yLo=minY-70, yHi=yLo+(innerHeight-top-8)/s, xs=T.filter(p=>p[1]>=yLo&&p[1]<=yHi).map(p=>p[0]);
+    if(xs.length) cx=(Math.min(...xs)+Math.max(...xs))/2-100;
+  }
+  const w=VW()/s,h=innerHeight/s;
+  vb={x:cx-w/2,y:minY-70-top/s,w,h}; homeVB={...vb}; setVB(); fitted=true;
+}
+function zoomAt(cx,cy,k){
+  const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+  const ox=(r.width-vb.w*s)/2, oy=(r.height-vb.h*s)/2;
+  const mx=vb.x+(cx-r.left-ox)/s, my=vb.y+(cy-r.top-oy)/s;
+  const nw=Math.min(homeVB.w,Math.max(220,vb.w*k)), f=nw/vb.w;
+  vb={x:mx-(mx-vb.x)*f,y:my-(my-vb.y)*f,w:nw,h:vb.h*f}; if(nw>=homeVB.w-0.01) vb={...homeVB}; setVB();
+}
+const ptrs=new Map(); let lastPinch=0;
+svg.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;svg.setPointerCapture?.(e.pointerId);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];lastPinch=Math.hypot(a.x-b.x,a.y-b.y);}});
+svg.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId); if(!p) return;
+  const dx=e.clientX-p.x, dy=e.clientY-p.y;
+  if(ptrs.size===1){
+    if(!moved&&Math.hypot(dx,dy)<4) return;
+    moved=true; svg.classList.add('drag');
+    const r=svg.getBoundingClientRect(), s=Math.max(r.width/vb.w,r.height/vb.h);
+    vb.x-=dx/s; vb.y-=dy/s; p.x=e.clientX; p.y=e.clientY; setVB();
+  } else if(ptrs.size===2){
+    p.x=e.clientX; p.y=e.clientY; const [a,b]=[...ptrs.values()], d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(lastPinch) zoomAt((a.x+b.x)/2,(a.y+b.y)/2,lastPinch/d); lastPinch=d; moved=true;
+  }
+});
+const endPtr=e=>{ptrs.delete(e.pointerId);lastPinch=0;svg.classList.remove('drag');setTimeout(()=>moved=false,0);};
+svg.addEventListener('pointerup',endPtr); svg.addEventListener('pointercancel',endPtr);
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0015));},{passive:false});
+const mid=()=>{ const r=svg.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; };
+document.getElementById('azin').onclick=()=>zoomAt(...mid(),0.75);
+document.getElementById('azout').onclick=()=>zoomAt(...mid(),1.33);
+document.getElementById('azrst').onclick=fit;
+addEventListener('resize',()=>{ if(active) fit(); });
+
+const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+let base=null;
+function clock(){
+  const n=Date.now();
+  if(!base||n-base.ms>=1000||n<base.ms){
+    const o={}; for(const p of fmt.formatToParts(new Date(n))) o[p.type]=p.value;
+    base={ms:n,min:(+o.hour)*60+(+o.minute)+(+o.second)/60,date:o.year+o.month+o.day};
+  }
+  return base.min+(n-base.ms)/60000;
+}
+const fmtT=m=>{m=((Math.round(m)%1440)+1440)%1440;let h=Math.floor(m/60);const mm=m%60,ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(mm).padStart(2,'0')+' '+ap;};
+const inMin=x=>{const v=Math.ceil(x-0.001);return v<=0?'now':v===1?'1 min':v<120?v+' min':Math.floor(v/60)+' h '+(v%60)+' min';};
+const dur=m=>{m=Math.round(m);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min';};
+
+let insts=[], builtFor='';
+/* live positions and delays (Amtrak's train tracker, through our /api/amtrak-live proxy); the timetable fills in when they are missing */
+let live=new Map(), liveAt=0, liveOK=false, liveTimer=0;
+const TOT=CUM[CUM.length-1];
+async function pollLive(){
+  try{
+    const r=await fetch(API+'/api/amtrak-live',{cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+    const j=await r.json(), mp=new Map();
+    for(const v of j.v||[]){
+      if(v.state==='Completed'||!isFinite(v.lat)||!isFinite(v.lon)) continue;
+      const rec=Date.parse(v.t); if(!isFinite(rec)) continue;
+      const b=snap(proj(v.lat,v.lon)); if(b.d>60) continue;
+      mp.set(String(v.n),{rec,arc:b.arc,delay:v.delay,state:v.state});
+    }
+    live=mp; liveAt=Date.now(); liveOK=true;
+  }catch(e){ if(Date.now()-liveAt>300000) liveOK=false; }
+}
+function liveState(tr,arc){
+  const S=tr.s,n=S.length,A=k=>ST[S[k][0]].arc;
+  for(let k=0;k<n;k++) if(Math.abs(arc-A(k))<5) return {j:k,f:0,arc,at:true};
+  for(let k=0;k<n-1;k++){ const a=A(k),b=A(k+1); if(arc>=Math.min(a,b)&&arc<=Math.max(a,b)) return {j:k,f:(arc-a)/(b-a),arc,at:false}; }
+  return {j:Math.abs(arc-A(0))<Math.abs(arc-A(n-1))?0:n-1,f:0,arc,at:true};
+}
+function rebuild(){
+  clock(); builtFor=base.date; insts=[];
+  for(const tr of D.tr){ insts.push({tr,off:0,key:tr.n+'|0'}); if(tr.s[tr.s.length-1][1]>1440) insts.push({tr,off:1440,key:tr.n+'|1'}); }   // overnight run that started yesterday
+  for(const [k,r] of recs){ r.g.remove(); recs.delete(k); }
+}
+function stateAt(tr,t){
+  const s=tr.s, n=s.length;
+  if(t<s[0][2]-3||t>s[n-1][1]+1) return null;
+  if(t<=s[0][2]) return {j:0,f:0,arc:ST[s[0][0]].arc,at:true};
+  if(t>=s[n-1][1]) return {j:n-1,f:0,arc:ST[s[n-1][0]].arc,at:true};
+  for(let j=0;j<n;j++){
+    if(t>=s[j][1]&&t<=s[j][2]) return {j,f:0,arc:ST[s[j][0]].arc,at:true};
+    if(j<n-1&&t>s[j][2]&&t<s[j+1][1]){
+      const f=(t-s[j][2])/(s[j+1][1]-s[j][2]), e=f*f*(3-2*f), a=ST[s[j][0]].arc, b=ST[s[j+1][0]].arc;
+      return {j,f,arc:a+(b-a)*e,at:false};
+    }
+  }
+  return null;
+}
+
+const recs=new Map(); let sel=null, focusKind=null;
+function makeTrain(k,key){
+  const g=el('g',{class:'train'},gTrains), c=KIND[k];
+  el('rect',{class:'body',x:-11,y:-6,width:22,height:12,rx:6,fill:c.color},g);
+  el('path',{d:'M-2.5,-3.4 L2.5,0 L-2.5,3.4',fill:'none',stroke:c.ink,'stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round'},g);
+  el('rect',{x:-17,y:-15,width:34,height:30,fill:'transparent'},g);
+  g.addEventListener('click',e=>{ if(moved) return; e.stopPropagation(); sel={train:key}; renderCard(); });
+  g.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hoverKey=key; });
+  g.addEventListener('pointerleave',()=>{ hoverKey=null; });
+  return g;
+}
+function tick(){
+  const nowM=clock(), ts=Math.min(2.4,Math.max(1,0.8/S)), seen=new Set(), perKind={};
+  for(const it of insts){
+    const t=nowM+it.off; let st=stateAt(it.tr,t), lv=null;
+    const L=it.off===0&&liveOK?live.get(it.tr.n):null;
+    if(L&&Date.now()-L.rec<480000){
+      const ageMin=Math.max(0,(Date.now()-L.rec)/60000), sRec=stateAt(it.tr,t-ageMin);
+      st=liveState(it.tr,Math.max(0,Math.min(TOT,L.arc+(st&&sRec&&L.state!=='Predeparture'?st.arc-sRec.arc:0)))); lv=L;
+    }
+    if(!st) continue;
+    seen.add(it.key); perKind[it.tr.k]=(perKind[it.tr.k]||0)+1;
+    let r=recs.get(it.key);
+    if(!r){ r={g:makeTrain(it.tr.k,it.key),it}; recs.set(it.key,r); }
+    r.st=st; r.t=t; r.live=!!lv; r.delay=lv&&lv.delay!=null?lv.delay:null; r.liveAge=lv?Math.max(0,(Date.now()-lv.rec)/1000):null;
+    const [px,py,tx,ty]=pointAt(st.arc), off=(it.tr.d===1?-1:1)*7*ts;
+    const x=px-ty*off, y=py+tx*off;
+    r.g.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${(Math.atan2(ty,tx)*180/Math.PI+(it.tr.d===1?0:180)).toFixed(0)}) scale(${ts.toFixed(2)})`);
+    r.sx=x; r.sy=y; r.g.classList.toggle('sel',!!sel&&sel.train===it.key);
+    r.g.style.opacity=(!focusKind||focusKind===it.tr.k)?1:.12;
+  }
+  for(const [k,r] of recs) if(!seen.has(k)){ r.g.remove(); recs.delete(k); if(sel&&sel.train===k){ sel=null; card.hidden=true; } }
+  return perKind;
+}
+
+const chipsEl=document.getElementById('achips'), chipCount={};
+for(const k of KORDER){
+  const b=document.createElement('button'); b.className='chip'; b.setAttribute('aria-pressed','false'); b.dataset.kind=k;
+  b.innerHTML=`<i style="background:${KIND[k].color}"></i><span><b>${KIND[k].name}</b> <small>${KIND[k].sub}</small></span><small data-c></small>`;
+  b.onclick=()=>{ focusKind=focusKind===k?null:k; applyFocus(); };
+  chipsEl.appendChild(b); chipCount[k]=b.querySelector('[data-c]');
+}
+function applyFocus(){
+  chipsEl.querySelectorAll('.chip').forEach(c=>{c.setAttribute('aria-pressed',String(c.dataset.kind===focusKind));c.classList.toggle('dim',!!focusKind&&c.dataset.kind!==focusKind);});
+}
+let lastBanner='';
+function stats(perKind){
+  const total=Object.values(perKind).reduce((a,b)=>a+b,0);
+  for(const k of KORDER) chipCount[k].textContent=perKind[k]||0;
+  document.getElementById('acount').textContent=total;
+  const fresh=liveOK&&Date.now()-liveAt<300000, ad=document.getElementById('adot');
+  document.getElementById('aupd').textContent=fresh?(VW()<=460?'Live':'Live · '+Math.max(0,Math.round((Date.now()-liveAt)/1000))+'s ago'):(VW()<=460?'Scheduled':'Scheduled · '+fmtT(clock()));
+  ad.style.background=fresh?'#7CFC9A':'#ffd36b'; ad.style.animation=fresh?'':'none';
+  let msg='';
+  if(!total){
+    const nowM=clock(); let next=null, first=null;
+    for(const it of insts) if(it.off===0){ const d=it.tr.s[0][2]; if(d>nowM&&(next===null||d<next)) next=d; if(first===null||d<first) first=d; }
+    msg=next!==null?`No Amtrak trains are running right now. Next departure: ${fmtT(next)}.`:`No more Amtrak trains today. First departure tomorrow: ${fmtT(first)}.`;
+  }
+  if(msg!==lastBanner){ lastBanner=msg; if(active) banner(msg); }
+}
+
+const dirName=d=>d===1?'Southbound to Bakersfield':'Northbound to Oakland';
+function renderCard(){
+  if(!sel){ card.hidden=true; return; }
+  if(sel.train!=null) renderTrain(); else renderStation();
+}
+function renderTrain(){
+  const r=recs.get(sel.train); if(!r){ card.hidden=true; return; }
+  const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], last=ST[s[s.length-1][0]].name, n=s.length, eff=r.live&&r.delay>=2?r.delay:0;
+  let status,nextI;
+  if(st.at){
+    const nm=ST[s[st.j][0]].name;
+    if(st.j===0){ status=`<div class="r"><span>Status</span><b>${t>=s[0][2]?'Departing':'Boarding'} ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[0][2])}</b></div>`; nextI=1; }
+    else if(st.j===n-1){ status=`<div class="r"><span>Status</span><b>Arrived at ${esc(nm)}</b></div>`; nextI=n; }
+    else { status=`<div class="r"><span>Status</span><b>At ${esc(nm)}</b></div><div class="r"><span>Departs</span><b>${fmtT(s[st.j][2])}</b></div>`; nextI=st.j+1; }
+  } else {
+    nextI=st.j+1; const a=ST[s[st.j][0]].name,b=ST[s[nextI][0]];
+    status=`<div class="r"><span>Between</span><b>${esc(a)} → ${esc(b.name)}</b></div><div class="r"><span>Arrives ${esc(b.name)}</span><b>${fmtT(s[nextI][1]+eff)} · ${inMin(s[nextI][1]+eff-t)}</b></div>`;
+  }
+  const lvRows=r.live?`<div class="r"><span>Location</span><b>Live GPS · ${Math.round(r.liveAge)}s ago</b></div>`+(r.delay!=null?`<div class="r"><span>Schedule</span><b>${Math.abs(r.delay)<2?'On time':Math.round(Math.abs(r.delay))+' min '+(r.delay>0?'late':'early')}</b></div>`:''):'';
+  const rows=s.slice(nextI).map(x=>`<div class="dep"><span>${esc(ST[x[0]].name)}</span><b>${fmtT(x[1]+eff)}</b></div>`).join('');
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2><span class="swd" style="background:${c.color}"></span>Train ${esc(tr.n)} → ${esc(last)}</h2>
+    <p class="sub">${dirName(tr.d)} · Gold Runner</p>
+    <div class="trs">${status}${lvRows}<div class="r"><span>Full trip</span><b>${dur(s[n-1][1]-s[0][2])}</b></div></div>
+    ${rows?`<h3>Remaining stops</h3><div class="stops">${rows}</div>`:''}
+    <p class="sub note">${r.live?'Live position and delay from Amtrak’s train tracker. Position between updates is estimated.':'Position follows the published timetable. Live location and delays aren’t shown.'}</p>`;
+  card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
+  card.hidden=false;
+}
+function openStation(i){ sel={station:i}; renderStation(); }
+function renderStation(){
+  const i=sel.station, s=ST[i], nowM=clock(), by=[[],[]];
+  for(const it of insts){
+    const t=nowM+it.off, stops=it.tr.s;
+    for(let j=0;j<stops.length;j++) if(stops[j][0]===i&&j<stops.length-1){ const dep=stops[j][2]; if(dep>=t-0.5){ const rr=recs.get(it.key), dl=rr&&rr.live&&rr.delay>=2?rr.delay:0; by[it.tr.d].push({it,dep:dep+dl,wait:dep+dl-t,dl}); } }
+  }
+  let html='';
+  for(const d of [1,0]){
+    const rows=by[d].sort((a,b)=>a.dep-b.dep).slice(0,4);
+    if(!rows.length) continue;
+    html+=`<h3>${dirName(d)}</h3>`+rows.map(r=>{const c=KIND[r.it.tr.k],last=ST[r.it.tr.s[r.it.tr.s.length-1][0]].name;
+      return `<div class="dep"><i style="background:${c.color}"></i><span>Train ${esc(r.it.tr.n)}<br><em>to ${esc(last)}</em></span><b>${fmtT(r.dep)}<br><em>${inMin(r.wait)}${r.dl?' · '+Math.round(r.dl)+' min late':''}</em></b></div>`;}).join('');
+  }
+  if(!html) html=`<div class="none">No more departures from here today.</div>`;
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${esc(s.name)}</h2>${html}${NOTE[i]?`<p class="sub">${esc(NOTE[i])}</p>`:''}<p class="sub note">Scheduled departures, not live predictions.</p>`;
+  card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
+  card.hidden=false;
+}
+svg.addEventListener('click',()=>{ if(moved) return; sel=null; card.hidden=true; });
+
+const tipEl=document.getElementById('tip'); let hoverKey=null, tipCache='';
+function tipHtml(r){
+  const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], n=s.length, last=ST[s[n-1][0]].name, eff=r.live&&r.delay>=2?r.delay:0;
+  let rows;
+  if(st.at&&st.j===n-1) rows=`<div class="r"><span>Status</span><b>Arrived</b></div>`;
+  else if(st.at&&st.j===0) rows=`<div class="r"><span>Boarding</span><b>${esc(ST[s[0][0]].name)}</b></div><div class="r"><span>Departs in</span><b>${inMin(s[0][2]+eff-t)}</b></div>`;
+  else rows=`<div class="r"><span>Next stop</span><b>${esc(ST[s[st.j+1][0]].name)}</b></div><div class="r"><span>Arriving</span><b>${inMin(s[st.j+1][1]+eff-t)}</b></div>`;
+  const sch=r.live&&r.delay!=null&&Math.abs(r.delay)>=2?`<div class="r"><span>Schedule</span><b style="color:${r.delay>0?'#c0392b':'inherit'}">${Math.round(Math.abs(r.delay))} min ${r.delay>0?'late':'early'}</b></div>`:'';
+  return `<div class="t"><span class="sw" style="background:${c.color}"></span>Train ${esc(tr.n)} → ${esc(last)}</div>${rows}${sch}<div class="r"><span>Position</span><b>${r.live?'Live GPS':'Scheduled'}</b></div>`;
+}
+function updateTip(){
+  const r=active&&hoverKey?recs.get(hoverKey):null;
+  if(!r){ if(tipEl.__owner==='am'&&!tipEl.hidden) tipEl.hidden=true; return; }
+  const html=tipHtml(r); if(html!==tipCache||tipEl.__owner!=='am'){ tipEl.innerHTML=html; tipCache=html; }
+  tipEl.__owner='am'; tipEl.hidden=false;
+  const rc=svg.getBoundingClientRect(), s=Math.max(rc.width/vb.w,rc.height/vb.h), ox=(rc.width-vb.w*s)/2, oy=(rc.height-vb.h*s)/2;
+  let x=rc.left+ox+(r.sx-vb.x)*s, y=rc.top+oy+(r.sy-vb.y)*s;
+  const hw=tipEl.offsetWidth/2+8, below=y<tipEl.offsetHeight+120;
+  x-=document.body.getBoundingClientRect().left; x=Math.max(hw,Math.min(VW()-hw,x));
+  tipEl.style.left=x+'px'; tipEl.style.top=y+'px';
+  tipEl.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)'; tipEl.style.marginTop=below?'18px':'-18px';
+}
+let raf=0, lastSec=0, perKind={};
+function loop(){
+  if(!active){ raf=0; return; }
+  clock(); if(base.date!==builtFor) rebuild();
+  perKind=tick(); updateTip();
+  const sec=Math.floor(Date.now()/1000);
+  if(sec!==lastSec){ lastSec=sec; stats(perKind); if(sel&&!card.hidden){ const sc=card.scrollTop; renderCard(); card.scrollTop=sc; } }
+  raf=requestAnimationFrame(loop);
+}
+window.AM={
+  show(){ active=true; document.getElementById('banner').style.display='none'; if(builtFor==='') rebuild(); if(fitted) setVB(); else fit(); lastBanner=null; lastSec=0; if(!raf) raf=requestAnimationFrame(loop); pollLive(); clearInterval(liveTimer); liveTimer=setInterval(()=>{ if(!document.hidden) pollLive(); },60000); },
+  hide(){ active=false; hoverKey=null; if(tipEl.__owner==='am') tipEl.hidden=true; sel=null; card.hidden=true; clearInterval(liveTimer); liveTimer=0; }
+};
+})();
+
+
+/* ================================================================ tab switcher */
+(function(){
+'use strict';
+const TABS={bart:{title:'BART Live Map',h1:'Live System Map'},caltrain:{title:'Caltrain Live Map',h1:'Peninsula & South Bay'},amtrak:{title:'Amtrak Oakland–Bakersfield Map',h1:'Oakland ⇄ Bakersfield'}};
+function setTab(t,push){
+  if(!TABS[t]) t='bart';
+  const prev=document.body.dataset.tab;
+  document.body.dataset.tab=t; document.title='Bay Maps'; document.getElementById('h1').textContent=TABS[t].h1;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+  card.hidden=true; closeTip(); selStation=null; syncPanelOpen=false;
+  banner('');
+  if(t==='caltrain') CT.show(); else CT.hide();
+  if(t==='amtrak') AM.show(); else AM.hide();
+  if(t==='bart'){ setVB(); if(prev!=='bart') poll(); }
+  if(push){ try{ history.replaceState(null,'','#'+t); }catch(e){} }
+}
+window.setTab=setTab;
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab,true)));
+addEventListener('hashchange',()=>setTab(location.hash.slice(1)));
+setTab(TABS[location.hash.slice(1)]?location.hash.slice(1):'bart');
+})();
+</script>
+</body>
+</html>
