@@ -43,6 +43,11 @@
   .lbl.term{font-size:calc(var(--fs,11.5)*1.17px);font-weight:800;text-transform:uppercase;letter-spacing:.02em}
   .lbl.xfer{font-weight:700}
   .water-lbl{font-style:italic;fill:#6c97ad;font-size:15px;letter-spacing:.14em}
+  #card .addr{color:var(--ink);text-decoration:underline;text-decoration-color:rgba(0,0,0,.35);text-underline-offset:2px}
+  #card .addr:hover{text-decoration-color:currentColor}
+  #card .addr-row{margin:-4px 24px 8px 0}
+  #tip .hint{font-size:11.5px;opacity:.8}
+  #tip .sw2{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
   .pill{fill:#fff;stroke:#16212b;stroke-width:2.2;cursor:pointer}
   .hit{fill:transparent;cursor:pointer}
   .train{cursor:pointer}
@@ -150,7 +155,15 @@
 <script>
 'use strict';
 const API='https://bart-live-map.isaac-hartman.workers.dev';   // live data + tips sync are served from the map's own Worker
-const VW=()=>document.body.clientWidth;   // width of the app column (the page is capped at tablet width)
+const VW=()=>document.body.clientWidth;
+const escA=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function mapHref(name,lat,lon){   // opens the viewer's own map app: Apple Maps on iPhone, iPad and Mac, the default maps app on Android, Google Maps elsewhere
+  const ua=navigator.userAgent||'', ios=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1), q=encodeURIComponent(name);
+  if(ios||/Macintosh/.test(ua)) return `https://maps.apple.com/?ll=${lat},${lon}&q=${q}`;
+  if(/Android/.test(ua)) return `geo:${lat},${lon}?q=${lat},${lon}(${q})`;
+  return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
+}
+const addrLink=(addr,name,lat,lon)=>{ if(!addr) return ''; const u=mapHref(name,lat,lon); return `<p class="sub addr-row"><a class="addr" href="${escA(u)}"${u.startsWith('http')?' target="_blank" rel="noopener"':''}>${escA(addr)} <span aria-hidden="true">↗</span></a></p>`; };   // width of the app column (the page is capped at tablet width)
 /* ---------------------------------------------------------------- data */
 const API_KEY = 'MW9S-E7SL-26DU-VV8V';           // BART's published public demo key
 const ETD_URL = `https://api.bart.gov/api/etd.aspx?cmd=etd&orig=ALL&key=${API_KEY}&json=y`;
@@ -336,6 +349,8 @@ for(const a in ST){
   el('rect',{class:'pill',x:-W/2,y:-H/2,width:W,height:H,rx:W/2},g);
   el('rect',{class:'hit',x:-22,y:-Math.max(22,H/2+8),width:44,height:Math.max(44,H+16)},g);
   g.addEventListener('click',e=>{ e.stopPropagation(); if(!moved) openCard(a); });
+  g.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse'){ hoverStation=a; showTip(); } });
+  g.addEventListener('pointerleave',()=>{ hoverStation=null; showTip(); });
   s.n=n;
   // label
   const off=12+n*3.1, isT=terms.has(a), isX=['MCAR','12TH','LAKE','BAYF','COLS','DALY','WOAK','EMBR'].includes(a);   // interchanges + downtown anchor: stay labelled when zoomed out
@@ -529,7 +544,8 @@ const trainPos=t=>{ // current xy + heading for a train
   const p=linePoly(l[k],l[k+1],t.line), pt=polyAt(p,f);
   return {x:pt.x,y:pt.y,ang:pt.ang+(t.dir<0?180:0)};
 };
-let hoverTrain=null, selTrain=null, selStation=null;
+let hoverTrain=null, selTrain=null, selStation=null, hoverStation=null;
+const BADDR={"12TH":"1245 Broadway, Oakland","16TH":"2000 Mission St, San Francisco","19TH":"1900 Broadway, Oakland","24TH":"2800 Mission St, San Francisco","ANTC":"1600 Slatten Ranch Rd, Antioch","ASHB":"3100 Adeline St, Berkeley","BALB":"401 Geneva Ave, San Francisco","BAYF":"15242 Hesperian Blvd., San Leandro","BERY":"1620 Berryessa Rd, San Jose","CAST":"3301 Norbridge Dr., Castro Valley","CIVC":"1150 Market St, San Francisco","COLS":"7200 San Leandro St., Oakland","COLM":"365 D St, Colma","CONC":"1451 Oakland Ave, Concord","DALY":"500 John Daly Blvd., Daly City","DBRK":"2160 Shattuck Ave, Berkeley","DUBL":"5801 Owens Dr., Pleasanton","DELN":"6400 Cutting Blvd., El Cerrito","PLZA":"6699 Fairmount Ave, El Cerrito","EMBR":"298 Market St, San Francisco","FRMT":"2000 BART Way, Fremont","FTVL":"3401 East 12th St, Oakland","GLEN":"2901 Diamond St, San Francisco","HAYW":"699 'B' St, Hayward","LAFY":"3601 Deer Hill Rd, Lafayette","LAKE":"800 Madison St, Oakland","MCAR":"555 40th St, Oakland","MLBR":"200 North Rollins Rd, Millbrae","MLPT":"1755 S. Milpitas Blvd., Milpitas","MONT":"598 Market St, San Francisco","NBRK":"1750 Sacramento St, Berkeley","NCON":"3700 Port Chicago Hwy, Concord","OAKL":"4 Airport Dr, Oakland","ORIN":"11 Camino Pablo, Orinda","PCTR":"2099 Railroad Ave, Pittsburg","PITT":"1700 West Leland Rd, Pittsburg","PHIL":"1365 Treat Blvd., Walnut Creek","POWL":"899 Market St, San Francisco","RICH":"1700 Nevin Ave, Richmond","ROCK":"5660 College Ave, Oakland","SBRN":"1151 Huntington Ave, San Bruno","SFIA":"International Terminal, Level 3, San Francisco Int'l Airport","SANL":"1401 San Leandro Blvd., San Leandro","SHAY":"28601 Dixon St, Hayward","SSAN":"1333 Mission Rd, South San Francisco","UCTY":"10 Union Square, Union City","WCRK":"200 Ygnacio Valley Rd, Walnut Creek","WARM":"45193 Warm Springs Blvd, Fremont","WDUB":"6501 Golden Gate Dr, Dublin","WOAK":"1451 7th St, Oakland"};
 function frame(now){
   trains.forEach(t=>{
     const el_=(now-t.t0)/60000;
@@ -550,7 +566,7 @@ requestAnimationFrame(frame);
 const tip=document.getElementById('tip'), card=document.getElementById('card');
 function showTip(){
   const t=hoverTrain||[...trains.values()].find(x=>x.id===selTrain);
-  if(!t){tip.hidden=true;return;}
+  if(!t){ if(hoverStation) stationFlag(hoverStation); else tip.hidden=true; return; }
   const i=t.info, c=LINES[t.line], mins=Math.round(i.rawm), n=LIST[t.line].length;
   const waiting=(t.dir>0&&i.i===0)||(t.dir<0&&i.i===n-1);   // sitting at its terminal
   tip.innerHTML=`<div class="t"><span class="sw" style="background:${c.color}"></span>${c.name} line → ${i.dest}</div>
@@ -559,6 +575,14 @@ function showTip(){
    <div class="r"><span>Cars</span><b>${i.len||'–'}</b></div>
    ${i.delay>=60?`<div class="r"><span>Delay</span><b style="color:#c0392b">${Math.round(i.delay/60)} min</b></div>`:''}`;
   tip.hidden=false; tip.__t=t; placeTip();
+}
+function stationFlag(a){
+  const s=ST[a], rows=[];
+  for(const e of (stationETD[a]||[])) for(const x of e.est){ let L=String(x.color).toUpperCase(); if(L==='GRAY')L='GREY'; rows.push({m:x.minutes==='Leaving'?0:+x.minutes,L,dest:e.dest}); }
+  rows.sort((p,q)=>p.m-q.m);
+  const next=rows.slice(0,2).map(r=>`<div class="r"><span><i class="sw2" style="background:${LINES[r.L]?.color||'#999'}"></i>${r.dest}</span><b>${r.m<=0?'Now':r.m+' min'}</b></div>`).join('');
+  tip.innerHTML=`<div class="t">${s.name}</div>${BADDR[a]?`<div class="r"><span>${escA(BADDR[a])}</span></div>`:''}${next}<div class="r hint"><span>Click for departures &amp; map</span></div>`;
+  tip.hidden=false; tip.__t={x:s.x,y:s.y}; placeTip();
 }
 function placeTip(){
   const t=tip.__t; if(tip.hidden||!t) return;
@@ -584,7 +608,7 @@ function renderCard(){
   }
   rows.sort((p,q)=>p.m-q.m);
   const html=rows.slice(0,8).map(r=>`<div class="dep"><i style="background:${LINES[r.L]?.color||'#999'}"></i><span>${r.dest}<br><em>${r.len}-car${r.delay>=60?` · ${Math.round(r.delay/60)} min late`:''}</em></span><b>${r.m<=0?'Now':r.m+' min'}</b></div>`).join('');
-  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${s.name}</h2>${html||'<div class="none">No upcoming departures reported.</div>'}<h3>Best car for this exit</h3><p class="sub">Which part of the train to board so you step off nearest the exit here. Saved on this device.</p>${['North','South'].map(dn=>`<div class="tiprow"><span>${dn}bound</span>${tipSeg(a,dn)}</div>`).join('')}`;
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${s.name}</h2>${addrLink(BADDR[a],s.name,s.lat,s.lon)}${html||'<div class="none">No upcoming departures reported.</div>'}<h3>Best car for this exit</h3><p class="sub">Which part of the train to board so you step off nearest the exit here. Saved on this device.</p>${['North','South'].map(dn=>`<div class="tiprow"><span>${dn}bound</span>${tipSeg(a,dn)}</div>`).join('')}`;
   card.querySelector('.x').onclick=()=>{card.hidden=true;selStation=null;};
   card.hidden=false;
 }
@@ -780,6 +804,8 @@ ST.slice(0,NV).forEach(s=>{
   const c=el('circle',{class:'pill',r:6.5,'stroke-width':2.4},g);
   el('circle',{class:'hit',r:22},g);
   g.addEventListener('click',e=>{e.stopPropagation(); if(!moved) openStation(s.i);});
+  g.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hoverStn=s.i; });
+  g.addEventListener('pointerleave',()=>{ hoverStn=null; });
   pillEls.push(c);
   const t=el('text',{class:'clbl'+(MAJOR.has(s.i)?' major':'')+(TERM.has(s.i)?' term':''),x:(s.x-36).toFixed(1),y:(s.y+4).toFixed(1),'text-anchor':'end'},gLabels);
   t.textContent=s.name; lblEls.push(t);
@@ -1019,14 +1045,15 @@ function renderStation(){
       return `<div class="dep"><i style="background:${c.color}"></i><span>${c.name} ${esc(r.it.tr.n)}<br><em>to ${esc(last)}</em></span><b>${fmtT(r.dep)}<br><em>${inMin(r.wait)}${r.dl?' · '+Math.round(Math.abs(r.dl))+' min '+(r.dl>0?'late':'early'):''}</em></b></div>`;}).join('');
   }
   if(!html) html=`<div class="none">${served.has(i)?'No more departures from here today.':'No Caltrain service stops here today.'}</div>`;
-  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${esc(s.name)}</h2>${html}<p class="sub note">Scheduled departures, not live predictions.</p>`;
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${esc(s.name)}</h2>${addrLink(ADDR[s.name],s.name,s.lat,s.lon)}${html}<p class="sub note">Scheduled departures, not live predictions.</p>`;
   card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
   card.hidden=false;
 }
 svg.addEventListener('click',()=>{ if(moved) return; sel=null; card.hidden=true; });
 
 /* ---------------------------------------------------------------- run loop */
-const tipEl=document.getElementById('tip'); let hoverKey=null, tipCache='';
+const tipEl=document.getElementById('tip'); let hoverKey=null, hoverStn=null, tipCache='';
+const ADDR={"San Francisco":"700 4th St, San Francisco","22nd Street":"Pennsylvania Ave, San Francisco","Bayshore":"Tunnel Ave, Brisbane","South San Francisco":"Grand Ave, South San Francisco","San Bruno":"San Mateo Ave, San Bruno","Millbrae":"California Dr, Millbrae","Broadway":"California Dr, Burlingame","Burlingame":"East Lane, Burlingame","San Mateo":"S Railroad Ave, San Mateo","Hayward Park":"Leslie St, San Mateo","Hillsdale":"E 28th Ave, San Mateo","Belmont":"El Camino Real, Belmont","San Carlos":"Old County Rd, San Carlos","Redwood City":"Winslow St, Redwood City","Menlo Park":"1100 Merrill St, Menlo Park","Palo Alto":"University Ave, Palo Alto","Stanford":"Alma St, Palo Alto","California Avenue":"Alma St, Palo Alto","San Antonio":"Showers Dr, Mountain View","Mountain View":"Central Expy, Mountain View","Sunnyvale":"W Hendy Ave, Sunnyvale","Lawrence":"San Zeno Way, Sunnyvale","Santa Clara":"Railroad Ave, Santa Clara","College Park":"Emory St, San Jose","San Jose Diridon":"65 Cahill St, San Jose"};
 function tipHtml(r){
   const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], n=s.length, last=ST[s[n-1][0]].name, eff=r.live&&r.delay>=2?r.delay:0;
   let rows;
@@ -1036,13 +1063,21 @@ function tipHtml(r){
   const sch=r.live&&r.delay!=null&&Math.abs(r.delay)>=2?`<div class="r"><span>Schedule</span><b style="color:${r.delay>0?'#c0392b':'inherit'}">${Math.round(Math.abs(r.delay))} min ${r.delay>0?'late':'early'}</b></div>`:'';
   return `<div class="t"><span class="sw" style="background:${c.color}"></span>${esc(c.name)} ${esc(tr.n)} → ${esc(last)}</div>${rows}${sch}<div class="r"><span>Position</span><b>${r.live?'Live GPS':'Scheduled'}</b></div>`;
 }
+function stnFlag(s){
+  const nowM=clock(); let rows='';
+  for(const d of [1,0]){ let best=null;
+    for(const it of insts){ if(it.tr.d!==d) continue; const t=nowM+it.off, st=it.tr.s;
+      for(let j=0;j<st.length-1;j++) if(st[j][0]===s.i){ const w=st[j][2]-t; if(w>=-0.5&&(!best||w<best.w)) best={w}; } }
+    if(best) rows+=`<div class="r"><span>${d===1?'Next south':'Next north'}</span><b>${inMin(best.w)}</b></div>`; }
+  return `<div class="t">${esc(s.name)}</div>${ADDR[s.name]?`<div class="r"><span>${esc(ADDR[s.name])}</span></div>`:''}${rows}<div class="r hint"><span>Click for departures &amp; map</span></div>`;
+}
 function updateTip(){
-  const r=active&&hoverKey?recs.get(hoverKey):null;
-  if(!r){ if(tipEl.__owner==='ct'&&!tipEl.hidden) tipEl.hidden=true; return; }
-  const html=tipHtml(r); if(html!==tipCache||tipEl.__owner!=='ct'){ tipEl.innerHTML=html; tipCache=html; }
+  const r=active&&hoverKey?recs.get(hoverKey):null, hs=!r&&active&&hoverStn!=null?ST[hoverStn]:null;
+  if(!r&&!hs){ if(tipEl.__owner==='ct'&&!tipEl.hidden) tipEl.hidden=true; return; }
+  const html=r?tipHtml(r):stnFlag(hs), ax=r?r.sx:hs.x, ay=r?r.sy:hs.y; if(html!==tipCache||tipEl.__owner!=='ct'){ tipEl.innerHTML=html; tipCache=html; }
   tipEl.__owner='ct'; tipEl.hidden=false;
   const rc=svg.getBoundingClientRect(), s=Math.max(rc.width/vb.w,rc.height/vb.h), ox=(rc.width-vb.w*s)/2, oy=(rc.height-vb.h*s)/2;
-  let x=rc.left+ox+(r.sx-vb.x)*s, y=rc.top+oy+(r.sy-vb.y)*s;
+  let x=rc.left+ox+(ax-vb.x)*s, y=rc.top+oy+(ay-vb.y)*s;
   const hw=tipEl.offsetWidth/2+8, below=y<tipEl.offsetHeight+120;
   x-=document.body.getBoundingClientRect().left; x=Math.max(hw,Math.min(VW()-hw,x));
   tipEl.style.left=x+'px'; tipEl.style.top=y+'px';
@@ -1059,7 +1094,7 @@ function loop(){
 }
 return {
   show(){ active=true; document.getElementById('banner').style.display='none'; if(builtFor==='') rebuild(); if(fitted) setVB(); else fit(); lastBanner=null; lastSec=0; if(!raf) raf=requestAnimationFrame(loop); pollLive(); clearInterval(liveTimer); liveTimer=setInterval(()=>{ if(!document.hidden) pollLive(); },60000); },
-  hide(){ active=false; hoverKey=null; if(tipEl.__owner==='ct') tipEl.hidden=true; sel=null; card.hidden=true; clearInterval(liveTimer); liveTimer=0; }
+  hide(){ active=false; hoverKey=null; hoverStn=null; if(tipEl.__owner==='ct') tipEl.hidden=true; sel=null; card.hidden=true; clearInterval(liveTimer); liveTimer=0; }
 };
 }
 })();
@@ -1157,6 +1192,8 @@ ST.forEach(s=>{
   el('circle',{class:'pill',r:6.5,'stroke-width':2.4},g);
   el('circle',{class:'hit',r:22},g);
   g.addEventListener('click',e=>{e.stopPropagation(); if(!moved) openStation(s.i);});
+  g.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') hoverStn=s.i; });
+  g.addEventListener('pointerleave',()=>{ hoverStn=null; });
   const t=el('text',{class:'clbl'+(MAJOR.has(s.i)?' major':'')+(s.i===0||s.i===NV-1?' term':''),x:(s.x-36).toFixed(1),y:(s.ly+4).toFixed(1),'text-anchor':'end'},gLabels);
   t.textContent=s.name.replace(' Jack London Sq','');
 });
@@ -1382,13 +1419,14 @@ function renderStation(){
       return `<div class="dep"><i style="background:${c.color}"></i><span>Train ${esc(r.it.tr.n)}<br><em>to ${esc(last)}</em></span><b>${fmtT(r.dep)}<br><em>${inMin(r.wait)}${r.dl?' · '+Math.round(r.dl)+' min late':''}</em></b></div>`;}).join('');
   }
   if(!html) html=`<div class="none">No more departures from here today.</div>`;
-  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${esc(s.name)}</h2>${html}${NOTE[i]?`<p class="sub">${esc(NOTE[i])}</p>`:''}<p class="sub note">Scheduled departures, not live predictions.</p>`;
+  card.innerHTML=`<button class="x" aria-label="Close">×</button><h2>${esc(s.name)}</h2>${addrLink(ADDR[s.name],s.name,s.lat,s.lon)}${html}${NOTE[i]?`<p class="sub">${esc(NOTE[i])}</p>`:''}<p class="sub note">Scheduled departures, not live predictions.</p>`;
   card.querySelector('.x').onclick=()=>{ sel=null; card.hidden=true; };
   card.hidden=false;
 }
 svg.addEventListener('click',()=>{ if(moved) return; sel=null; card.hidden=true; });
 
-const tipEl=document.getElementById('tip'); let hoverKey=null, tipCache='';
+const tipEl=document.getElementById('tip'); let hoverKey=null, hoverStn=null, tipCache='';
+const ADDR={"Oakland Jack London Sq":"245 2nd St, Oakland","Emeryville":"5885 Horton St, Emeryville","Richmond":"Nevin Ave, Richmond","Martinez":"Marina Vista Ave, Martinez","Antioch–Pittsburg":"W 1st St, Antioch","Stockton":"S San Joaquin St, Stockton","Modesto":"Santa Fe Ave, Modesto","Turlock–Denair":"3800 N Santa Fe Ave, Denair","Merced":"W 24th St, Merced","Madera":"Road 26, Madera","Fresno":"2650 Tulare St, Fresno","Hanford":"Santa Fe Ave, Hanford","Corcoran":"Otis Ave, Corcoran","Wasco":"700 G St, Wasco","Bakersfield":"601 Truxtun Ave, Bakersfield"};
 function tipHtml(r){
   const {tr}=r.it, s=tr.s, st=r.st, t=r.t, c=KIND[tr.k], n=s.length, last=ST[s[n-1][0]].name, eff=r.live&&r.delay>=2?r.delay:0;
   let rows;
@@ -1398,13 +1436,21 @@ function tipHtml(r){
   const sch=r.live&&r.delay!=null&&Math.abs(r.delay)>=2?`<div class="r"><span>Schedule</span><b style="color:${r.delay>0?'#c0392b':'inherit'}">${Math.round(Math.abs(r.delay))} min ${r.delay>0?'late':'early'}</b></div>`:'';
   return `<div class="t"><span class="sw" style="background:${c.color}"></span>Train ${esc(tr.n)} → ${esc(last)}</div>${rows}${sch}<div class="r"><span>Position</span><b>${r.live?'Live GPS':'Scheduled'}</b></div>`;
 }
+function stnFlag(s){
+  const nowM=clock(); let rows='';
+  for(const d of [1,0]){ let best=null;
+    for(const it of insts){ if(it.tr.d!==d) continue; const t=nowM+it.off, st=it.tr.s;
+      for(let j=0;j<st.length-1;j++) if(st[j][0]===s.i){ const w=st[j][2]-t; if(w>=-0.5&&(!best||w<best.w)) best={w}; } }
+    if(best) rows+=`<div class="r"><span>${d===1?'Next to Bakersfield':'Next to Oakland'}</span><b>${inMin(best.w)}</b></div>`; }
+  return `<div class="t">${esc(s.name)}</div>${ADDR[s.name]?`<div class="r"><span>${esc(ADDR[s.name])}</span></div>`:''}${rows}<div class="r hint"><span>Click for departures &amp; map</span></div>`;
+}
 function updateTip(){
-  const r=active&&hoverKey?recs.get(hoverKey):null;
-  if(!r){ if(tipEl.__owner==='am'&&!tipEl.hidden) tipEl.hidden=true; return; }
-  const html=tipHtml(r); if(html!==tipCache||tipEl.__owner!=='am'){ tipEl.innerHTML=html; tipCache=html; }
+  const r=active&&hoverKey?recs.get(hoverKey):null, hs=!r&&active&&hoverStn!=null?ST[hoverStn]:null;
+  if(!r&&!hs){ if(tipEl.__owner==='am'&&!tipEl.hidden) tipEl.hidden=true; return; }
+  const html=r?tipHtml(r):stnFlag(hs), ax=r?r.sx:hs.x, ay=r?r.sy:hs.y; if(html!==tipCache||tipEl.__owner!=='am'){ tipEl.innerHTML=html; tipCache=html; }
   tipEl.__owner='am'; tipEl.hidden=false;
   const rc=svg.getBoundingClientRect(), s=Math.max(rc.width/vb.w,rc.height/vb.h), ox=(rc.width-vb.w*s)/2, oy=(rc.height-vb.h*s)/2;
-  let x=rc.left+ox+(r.sx-vb.x)*s, y=rc.top+oy+(r.sy-vb.y)*s;
+  let x=rc.left+ox+(ax-vb.x)*s, y=rc.top+oy+(ay-vb.y)*s;
   const hw=tipEl.offsetWidth/2+8, below=y<tipEl.offsetHeight+120;
   x-=document.body.getBoundingClientRect().left; x=Math.max(hw,Math.min(VW()-hw,x));
   tipEl.style.left=x+'px'; tipEl.style.top=y+'px';
@@ -1421,7 +1467,7 @@ function loop(){
 }
 window.AM={
   show(){ active=true; document.getElementById('banner').style.display='none'; if(builtFor==='') rebuild(); if(fitted) setVB(); else fit(); lastBanner=null; lastSec=0; if(!raf) raf=requestAnimationFrame(loop); pollLive(); clearInterval(liveTimer); liveTimer=setInterval(()=>{ if(!document.hidden) pollLive(); },60000); },
-  hide(){ active=false; hoverKey=null; if(tipEl.__owner==='am') tipEl.hidden=true; sel=null; card.hidden=true; clearInterval(liveTimer); liveTimer=0; }
+  hide(){ active=false; hoverKey=null; hoverStn=null; if(tipEl.__owner==='am') tipEl.hidden=true; sel=null; card.hidden=true; clearInterval(liveTimer); liveTimer=0; }
 };
 })();
 
