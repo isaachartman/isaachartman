@@ -398,7 +398,7 @@ const fitHome=()=>{ // fit the whole map into the area below the header + chips
   const w=VW()/s, h=innerHeight/s;
   // nudge the map left (so the east end isn't clipped) and down, centred in the free height
   const dx=phone?20:70, dy=Math.max(0,((innerHeight-top-8)/s-H)/2);   // phones only get a small left nudge: the west side (SF) is already near the edge
-  const up=80/s;   // then lift the map 80px
+  const up=Math.min(80/s,dy);   // then lift the map up to 80px, but never more than the free space (short windows have none, so the top would clip)
   vb={x:x0+dx+W/2-w/2,y:HOME.y-top/s-dy+up,w,h}; homeVB={...vb};
   setVB();
 };
