@@ -42,6 +42,17 @@
   .chip small{color:var(--muted);font-size:11.5px}
   .chip[aria-pressed="true"]{border-color:var(--ink)}
   .chip.dim{opacity:.45}
+  /* BART line chips: compact so all six fit on one row; route names move to the tooltip */
+  #chips{gap:6px}
+  #chips .chip{padding:5px 10px 5px 6px;font-size:12px;gap:6px}
+  #chips .chip i{width:14px;height:14px}
+  #chips .chip span small{display:none}
+  @media (max-width:460px){   /* phones: colour dot + count; the pressed chip shows its name */
+    #chips{gap:5px;padding-left:10px;padding-right:10px}
+    #chips .chip{padding:5px 7px 5px 5px;gap:5px}
+    #chips .chip span b{display:none}
+    #chips .chip[aria-pressed="true"] span b{display:inline}
+  }
   #map,#cmap,#amap{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
   #map.drag,#cmap.drag,#amap.drag{cursor:grabbing}
   text{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;pointer-events:none}
@@ -184,7 +195,7 @@ const LINES = {
   ORANGE:{name:'Orange', color:'#f58a1f', ink:'#16212b', ends:'Richmond ⇄ Berryessa'},
   GREEN: {name:'Green',  color:'#3fae49', ink:'#fff',    ends:'Berryessa ⇄ Daly City'},
   BLUE:  {name:'Blue',   color:'#00a5e5', ink:'#fff',    ends:'Dublin/Pleasanton ⇄ Daly City'},
-  GREY:  {name:'OAK Connector', color:'#8d9aa4', ink:'#fff', ends:'Coliseum ⇄ Oakland Airport', noLive:true},
+  GREY:  {name:'OAK Connector', chip:'OAK', color:'#8d9aa4', ink:'#fff', ends:'Coliseum ⇄ Oakland Airport', noLive:true},
 };
 const RANK = ['YELLOW','RED','ORANGE','GREEN','BLUE','GREY'];
 
@@ -435,7 +446,8 @@ const chipsEl=document.getElementById('chips'); let focusLine=null;
 const chipCount={};
 for(const L of RANK){
   const b=document.createElement('button'); b.className='chip'; b.setAttribute('aria-pressed','false');
-  b.innerHTML=`<i style="background:${LINES[L].color}"></i><span><b>${LINES[L].name}</b> <small>${LINES[L].ends}</small></span><small data-c="${L}"></small>`;
+  b.innerHTML=`<i style="background:${LINES[L].color}"></i><span><b>${LINES[L].chip||LINES[L].name}</b> <small>${LINES[L].ends}</small></span><small data-c="${L}"></small>`;
+  b.title=`${LINES[L].name} line · ${LINES[L].ends}`;
   b.onclick=()=>{focusLine=focusLine===L?null:L;applyFocus();};
   b.dataset.line=L; chipsEl.appendChild(b); chipCount[L]=b.querySelector('[data-c]');
 }
